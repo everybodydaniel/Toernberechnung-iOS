@@ -30,6 +30,11 @@ test_output.log
 .claude/
 .codex/
 
+# ── Fastlane ───────────────────────────
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/test_output/
+
 # ── Zugangsdaten ───────────────────────
 GoogleService-Info.plist
 AuthKey_*.p8

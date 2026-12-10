@@ -1,0 +1,12 @@
+/*
+  InfoPlist.strings (de)
+  TideNode
+*/
+
+"CFBundleDisplayName" = "TideNode";
+"NSMicrophoneUsageDescription" = "TideNode verwendet das Mikrofon nur für deine Spracheingabe bei Nauti. Die Aufnahme wird lokal verarbeitet und nicht gespeichert.";
+"NSSpeechRecognitionUsageDescription" = "TideNode wandelt deine Spracheingabe bei Nauti lokal in Text um. Die erkannten Wörter kannst du vor dem Senden prüfen.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Die App benötigt Hintergrund-Ortung, um die GPS-Route eines aktiven Törns zuverlässig weiter aufzuzeichnen.";
+"NSLocationWhenInUseUsageDescription" = "Die App zeichnet während eines aktiven Törns die GPS-Route und den Fortschritt für das Logbuch auf.";
+"NSCalendarsUsageDescription" = "TideNode speichert geplante Törn- und Crew-Termine auf deinen Wunsch im Kalender.";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "TideNode speichert geplante Törn- und Crew-Termine auf deinen Wunsch im Kalender.";

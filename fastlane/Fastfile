@@ -1,0 +1,69 @@
+default_platform(:ios)
+
+platform :ios do
+  desc "Baut das Release-IPA (Version 2.0) mit Automatic Signing und lädt den Build zu App Store Connect hoch (ohne Prüfungseinreichung)"
+  lane :upload_build do
+    key_id = ENV.fetch("ASC_KEY_ID") { UI.user_error!("ASC_KEY_ID fehlt. Bitte App Store Connect Key ID setzen.") }
+    issuer_id = ENV.fetch("ASC_ISSUER_ID") { UI.user_error!("ASC_ISSUER_ID fehlt. Bitte App Store Connect Issuer ID setzen.") }
+    key_filepath = ENV["ASC_KEY_FILEPATH"] || File.expand_path("~/.appstoreconnect/private_keys/AuthKey_#{key_id}.p8")
+    UI.user_error!("API-Key-Datei nicht gefunden: #{key_filepath}") unless File.exist?(key_filepath)
+
+    api_key = app_store_connect_api_key(
+      key_id: key_id,
+      issuer_id: issuer_id,
+      key_filepath: key_filepath,
+      in_house: false
+    )
+
+    auth_xcargs = [
+      "-allowProvisioningUpdates",
+      "-authenticationKeyPath \"#{key_filepath}\"",
+      "-authenticationKeyID #{key_id}",
+      "-authenticationKeyIssuerID #{issuer_id}"
+    ].join(" ")
+
+    ipa_path = build_app(
+      project: "Toernberechnung.xcodeproj",
+      scheme: "Toernberechnung",
+      configuration: "Release",
+      clean: true,
+      export_method: "app-store",
+      output_directory: "build/fastlane",
+      output_name: "TideNode.ipa",
+      xcargs: auth_xcargs,
+      export_options: {
+        signingStyle: "automatic",
+        teamID: "L9T7RPMW5H"
+      }
+    )
+
+    verify_ipa_localization_and_version(ipa_path: ipa_path)
+
+    upload_to_testflight(
+      api_key: api_key,
+      ipa: ipa_path,
+      skip_waiting_for_build_processing: true
+    )
+
+    UI.success("Build erfolgreich zu App Store Connect hochgeladen! Wähle ihn in App Store Connect bei Version 2.0 unter 'Build' aus.")
+  end
+
+  private_lane :verify_ipa_localization_and_version do |options|
+    ipa_path = options[:ipa_path]
+    Dir.mktmpdir do |dir|
+      sh("unzip -q \"#{ipa_path}\" -d \"#{dir}\"")
+      app_bundle = Dir.glob(File.join(dir, "Payload", "*.app")).first
+      UI.user_error!("Kein .app-Bundle im IPA gefunden.") unless app_bundle
+
+      has_de = Dir.exist?(File.join(app_bundle, "de.lproj"))
+      has_en = Dir.exist?(File.join(app_bundle, "en.lproj"))
+      UI.user_error!("de.lproj fehlt im App-Bundle — App Store würde Englisch anzeigen!") unless has_de
+      UI.user_error!("Unerwartetes en.lproj im App-Bundle gefunden!") if has_en
+
+      plist = File.join(app_bundle, "Info.plist")
+      short_ver = sh("/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \"#{plist}\"").strip
+      build_ver = sh("/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' \"#{plist}\"").strip
+      UI.message("Geprüftes Bundle: Version #{short_ver} (Build #{build_ver}), de.lproj=vorhanden, en.lproj=nicht vorhanden")
+    end
+  end
+end

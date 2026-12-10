@@ -71,6 +71,8 @@
 		A1F40B297E8C4D109B3E1002 /* NauticalFairwayGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F40B297E8C4D109B3E1001 /* NauticalFairwayGraph.swift */; };
 		A1F40B297E8C4D109B3E1004 /* east_frisia_fairways.json in Resources */ = {isa = PBXBuildFile; fileRef = A1F40B297E8C4D109B3E1003 /* east_frisia_fairways.json */; };
 		A1F40B297E8C4D109B3E1005 /* east_frisia_fairways.json in Resources */ = {isa = PBXBuildFile; fileRef = A1F40B297E8C4D109B3E1003 /* east_frisia_fairways.json */; };
+		D1E2F3A4B5C6789012345601 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6789012345603 /* Localizable.strings */; };
+		D1E2F3A4B5C6789012345602 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6789012345604 /* InfoPlist.strings */; };
 		A1F40B297E8C4D109B3E1007 /* PrickenRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F40B297E8C4D109B3E1006 /* PrickenRoutingTests.swift */; };
 		A3C304008842D73441678B79 /* SpeechAudioFormatConverterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCE07C2DC113AB1C53E2FEF1 /* SpeechAudioFormatConverterTests.swift */; };
 		A423BA02A7AB4BC19DED0C90 /* NautiIntentRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D83E35DC6C54A76AA00C6F1 /* NautiIntentRouterTests.swift */; };
@@ -211,6 +213,8 @@
 		A0F93A8CC11873165313A6C2 /* FullScreenNavigationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullScreenNavigationView.swift; sourceTree = "<group>"; };
 		A1F40B297E8C4D109B3E1001 /* NauticalFairwayGraph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NauticalFairwayGraph.swift; sourceTree = "<group>"; };
 		A1F40B297E8C4D109B3E1003 /* east_frisia_fairways.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = east_frisia_fairways.json; sourceTree = "<group>"; };
+		D1E2F3A4B5C6789012345605 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
+		D1E2F3A4B5C6789012345606 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		A1F40B297E8C4D109B3E1006 /* PrickenRoutingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrickenRoutingTests.swift; sourceTree = "<group>"; };
 		A372A41C006E988B717D67EE /* NautiSpeechAnalyzerBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NautiSpeechAnalyzerBackend.swift; sourceTree = "<group>"; };
 		A4E99D6E0F96A732513934E9 /* ExcelParityReferenceSheetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExcelParityReferenceSheetTests.swift; sourceTree = "<group>"; };
@@ -364,6 +368,8 @@
 				BE4B963C1585049389268D0D /* PrivacyInfo.xcprivacy */,
 				F15FF5ACB5DCB786EC2A97FD /* wadden_sea_catalog.json */,
 				A1F40B297E8C4D109B3E1003 /* east_frisia_fairways.json */,
+				D1E2F3A4B5C6789012345603 /* Localizable.strings */,
+				D1E2F3A4B5C6789012345604 /* InfoPlist.strings */,
 			);
 			name = Resources;
 			path = Toernberechnung/Resources;
@@ -580,10 +586,31 @@
 				5B2801B4D0DE103CC6B04B0E /* nordsbefv_eastfrisia.geojson in Resources */,
 				D2BAFB3D7C28E3062E4784F1 /* wadden_sea_catalog.json in Resources */,
 				A1F40B297E8C4D109B3E1004 /* east_frisia_fairways.json in Resources */,
+				D1E2F3A4B5C6789012345601 /* Localizable.strings in Resources */,
+				D1E2F3A4B5C6789012345602 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+		D1E2F3A4B5C6789012345603 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				D1E2F3A4B5C6789012345605 /* de */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		D1E2F3A4B5C6789012345604 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				D1E2F3A4B5C6789012345606 /* de */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin PBXShellScriptBuildPhase section */
 		057F2A708BF769A565C0B7D3 /* CleanAppBundleAttributes */ = {
@@ -946,9 +973,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Toernberechnung/Toernberechnung.entitlements;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1.0;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = L9T7RPMW5H;
 				INFOPLIST_FILE = Toernberechnung/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -1052,9 +1078,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Toernberechnung/Toernberechnung.entitlements;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1.0;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = L9T7RPMW5H;
 				INFOPLIST_FILE = Toernberechnung/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;

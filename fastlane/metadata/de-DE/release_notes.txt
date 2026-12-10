@@ -1,0 +1,34 @@
+TideNode 2.0 ist da! Mit diesem großen Update wird deine Törnplanung im ostfriesischen Wattenmeer noch genauer, übersichtlicher und praxisnäher.
+
+NEU IN VERSION 2.0
+
+• Echtes Pricken- & Tonnen-Routing
+Deine Route verläuft auf der Seekarte jetzt realistisch entlang der Pricken und Fahrwassertonnen statt als direkte Luftlinie – inklusive genauerer Distanzen, Fahrzeiten und Wassertiefen. Für Törns rund um Borkum kannst du jetzt direkt auf der Karte per Fingertipp zwischen Wattfahrwasser und der tiefen Außenroute wählen.
+
+• Amtliche Tiefen- & Gezeitendaten (WSV & BSH)
+Alle Wattentiefen basieren jetzt ausschließlich auf amtlichen Peilplänen der Wasserstraßen- und Schifffahrtsverwaltung (WSV) – mit direktem Link zum Original-Peilplan. Die Berechnung nutzt echten BSH-Windstau, Hochwasserversatz, Gezeitenphasen (Spring-, Mittel-, Nipptide) sowie regionale Gezeitenströme.
+
+• Automatisches Abfahrtsfenster & klare Statushinweise
+TideNode erkennt automatisch die aktuelle Uhrzeit und schlägt dir direkt das nächste passende Abfahrtsfenster vor. Bei „Befahrbar mit Einschränkungen“ siehst du sofort den konkreten Grund (z. B. Windböen oder Wassertiefe).
+
+• Nauti KI mit lokaler Spracheingabe
+Dein Bord-Assistent Nauti läuft vollständig lokal auf deinem Gerät und unterstützt jetzt auch lokale Spracheingabe sowie proaktive Hinweise zu Wetter, Gezeiten und Warnmeldungen.
+
+• Amtliche nautische Warnmeldungen
+Aktuelle nautische Warnmeldungen für die Deutsche Bucht findest du jetzt direkt über die Glocke – inklusive Anzeige auf der Seekarte.
+
+• Überarbeitetes Logbuch & PDF-Export
+Das Schiffstagebuch-PDF übernimmt jetzt alle wichtigen Berechnungswerte inklusive Wegpunktverlauf, WuK, Kursen, Windstau, Wetter und Gezeiten sauber auf einer A4-Seite. Zusätzlich kannst du im Törnverlauf direkt eigene Notizen hinzufügen und bearbeiten sowie ein separates Stammdaten-PDF erstellen.
+
+• Crew-Planung & iPad-Unterstützung
+Teile Crew-Törns, übernimm Termine direkt in deinen Kalender und nutze TideNode im optimierten Layout auf dem iPad.
+
+VERBESSERUNGEN & BUGFIXES
+
+• Vollständige Hoch- und Niedrigwasser-Höhen jetzt auch bei Zielen mit Vergleichspegel (z. B. Juist und Baltrum).
+• Kein Abschneiden mehr bei langen Statustexten in den Logbuchkarten und im PDF-Export.
+• Korrekte Anzeige der BSH-Wasserstandsvorhersage (+/- m) im PDF-Logbuch.
+• Fehlendes Symbol bei „Fehlendes Wasser“ sowie doppelte Windangaben im Wetter-Snapshot behoben.
+• Aktualisierte Datenschutzerklärung sowie zahlreiche Stabilitäts- und Performance-Verbesserungen.
+
+Gute Fahrt und immer eine Handbreit Wasser unter dem Kiel!

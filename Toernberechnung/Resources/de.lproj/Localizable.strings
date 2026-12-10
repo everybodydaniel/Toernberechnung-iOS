@@ -1,0 +1,9 @@
+/*
+  Localizable.strings (de)
+  TideNode
+
+  Stellt das deutsche Sprach-Bundle (de.lproj) im App-Binary bereit,
+  damit App Store Connect Deutsch als App-Sprache erkennt.
+*/
+
+"app.name" = "TideNode";
