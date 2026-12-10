@@ -69,12 +69,15 @@ final class BoatSpeedConfigurationTests: XCTestCase {
     }
 
     func testBaltrumSoundingCannotMeetHalfMeterReserveForOnePointFourMeterDraft() throws {
-        let sounding = try XCTUnwrap(SurveyedDepthCatalog.record(for: "baltrum_s"))
+        // Baltrumer Wattfahrwasser: amtlicher WSV-Peilplan 26-208 (-1,50 m SKN/LAT).
+        // Bei MHW = 3,10 m über SKN ergibt sich WT = 3,10 - 1,50 = 1,60 m → WuK = 0,20 m (< 0,50 m Reserve).
+        let sounding = try XCTUnwrap(SurveyedDepthCatalog.record(for: "watt_dornum"))
+        XCTAssertEqual(sounding.calculationMode, .meanHighWater)
         let result = WaypointDepthSolver.solve(
             WaypointDepthSolver.Inputs(
-                calculationMode: .lottiefe,
-                referenceLevelMeters: sounding.depthMeters,
-                chartDepthMeters: nil,
+                calculationMode: .meanHighWater,
+                referenceLevelMeters: 3.10,
+                chartDepthMeters: sounding.depthMeters,
                 meanTidalRangeMeters: 2.6,
                 deviationHours: 0,
                 waterLevelCorrectionMeters: 0,
@@ -82,7 +85,7 @@ final class BoatSpeedConfigurationTests: XCTestCase {
             )
         )
         guard case .success(let output) = result else {
-            return XCTFail("Die Tiefe bei MHW muss berechenbar sein")
+            return XCTFail("Die WSV-Peilplantiefe im SKN-Modus muss berechenbar sein")
         }
 
         XCTAssertEqual(output.clearanceUnderKeelMeters, 0.2, accuracy: 1e-9)

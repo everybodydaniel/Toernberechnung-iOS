@@ -25,6 +25,10 @@ final class NautiChatViewModel {
     private let repository: any NautiConversationRepository
     @ObservationIgnored
     private var persistenceTask: Task<Void, Never>?
+    @ObservationIgnored
+    private var sendingOperationID: UUID?
+    @ObservationIgnored
+    private var resourceCleanupTask: Task<Void, Never>?
 
     init(
         inferenceClient: any LocalAIInferenceClient = LocalAIInferenceManager.shared,
@@ -169,12 +173,28 @@ final class NautiChatViewModel {
         schedulePersistence()
     }
 
-    func sendCurrentDraft(when accessState: AIAccessState = .available) async -> NautiActionDispatch? {
-        guard !speechInput.isActive else { return nil }
+    func sendCurrentDraft(
+        refreshAvailability: (@MainActor () async -> AIAccessState)? = nil
+    ) async -> NautiActionDispatch? {
+        guard !speechInput.isActive, !Task.isCancelled else { return nil }
         let conversationID = activeConversationID
 
         let userText = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !userText.isEmpty, !isSending else { return nil }
+
+        let operationID = UUID()
+        sendingOperationID = operationID
+        isSending = true
+        generatingConversationID = conversationID
+        defer {
+            // Ein abgebrochener Vorgang darf einen inzwischen gestarteten
+            // Sendevorgang weder freigeben noch dessen Ladeanzeige entfernen.
+            if sendingOperationID == operationID {
+                sendingOperationID = nil
+                isSending = false
+                generatingConversationID = nil
+            }
+        }
 
         errorMessage = nil
         updateConversation(conversationID) { conversation in
@@ -214,60 +234,93 @@ final class NautiChatViewModel {
             return NautiActionDispatch(conversationID: conversationID, action: action)
         }
 
-        // Wenn lokale generative KI nicht aktiv ist, freundliche Anleitung statt Fehler
-        guard accessState == .available else {
-            let message = "Ich unterstütze dich bei der Törnplanung (z. B. „Plane Törn von Borkum nach Norderney“), Gezeiten, Wetter und Warnmeldungen. Für freie KI-Konversationen ist auf diesem Gerät Apple Intelligence erforderlich."
-            appendMessage(
-                NautiChatMessage(role: .assistant, text: message),
-                conversationID: conversationID
-            )
-            return nil
-        }
+        return await withTaskCancellationHandler {
+            let accessState: AIAccessState
+            if let refreshAvailability {
+                accessState = await refreshAvailability()
+            } else {
+                switch await inferenceClient.availability() {
+                case .available: accessState = .available
+                case .unavailable(let reason): accessState = .unavailable(reason)
+                }
+            }
+            guard isCurrentSend(operationID) else { return nil }
 
-        isSending = true
-        generatingConversationID = conversationID
-        defer {
-            isSending = false
-            generatingConversationID = nil
-        }
+            guard accessState == .available else {
+                appendMessage(
+                    NautiChatMessage(
+                        role: .assistant,
+                        text: accessState.noticeMessage ?? "Nauti ist momentan nicht verfügbar."
+                    ),
+                    conversationID: conversationID
+                )
+                return nil
+            }
 
-        do {
-            let result = try await inferenceClient.infer(request)
-            appendMessage(
-                NautiChatMessage(role: .assistant, text: result.text),
-                conversationID: conversationID
-            )
-            guard let action = result.action else { return nil }
-            return NautiActionDispatch(conversationID: conversationID, action: action)
-        } catch LocalAIInferenceError.cancelled {
-            return nil
-        } catch is CancellationError {
-            return nil
-        } catch {
-            let message = Self.userFacingErrorMessage(for: error)
-            errorMessage = message
-            appendMessage(
-                NautiChatMessage(role: .assistant, text: message),
-                conversationID: conversationID
-            )
-            return nil
+            // Ein verspäteter Abbruch des vorigen Vorgangs muss vor der
+            // nächsten Modellanfrage abgearbeitet sein.
+            await resourceCleanupTask?.value
+            guard isCurrentSend(operationID) else { return nil }
+
+            do {
+                let result = try await inferenceClient.infer(request)
+                guard isCurrentSend(operationID) else { return nil }
+                appendMessage(
+                    NautiChatMessage(role: .assistant, text: result.text),
+                    conversationID: conversationID
+                )
+                guard let action = result.action else { return nil }
+                return NautiActionDispatch(conversationID: conversationID, action: action)
+            } catch LocalAIInferenceError.cancelled {
+                return nil
+            } catch is CancellationError {
+                return nil
+            } catch {
+                guard isCurrentSend(operationID) else { return nil }
+                let message = Self.userFacingErrorMessage(for: error)
+                errorMessage = message
+                appendMessage(
+                    NautiChatMessage(role: .assistant, text: message),
+                    conversationID: conversationID
+                )
+                return nil
+            }
+        } onCancel: { [weak self] in
+            Task { @MainActor in
+                guard self?.sendingOperationID == operationID else { return }
+                self?.cancelCurrentInference()
+            }
         }
     }
 
     func cancelCurrentInference() {
+        sendingOperationID = nil
         isSending = false
         generatingConversationID = nil
-        Task { await inferenceClient.cancelCurrentInference() }
+        let previousCleanup = resourceCleanupTask
+        let inferenceClient = inferenceClient
+        resourceCleanupTask = Task {
+            await previousCleanup?.value
+            await inferenceClient.cancelCurrentInference()
+        }
     }
 
     func releaseResources() {
+        sendingOperationID = nil
         isSending = false
         generatingConversationID = nil
         persistenceTask?.cancel()
-        Task {
+        let previousCleanup = resourceCleanupTask
+        let inferenceClient = inferenceClient
+        resourceCleanupTask = Task {
+            await previousCleanup?.value
             await inferenceClient.releaseResources()
-            await persistImmediately()
         }
+        Task { await persistImmediately() }
+    }
+
+    private func isCurrentSend(_ operationID: UUID) -> Bool {
+        sendingOperationID == operationID && !Task.isCancelled
     }
 
     func appendAssistantMessage(

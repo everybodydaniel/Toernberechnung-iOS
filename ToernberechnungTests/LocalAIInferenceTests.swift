@@ -19,42 +19,47 @@ final class LocalAIInferenceTests: XCTestCase {
         }
     }
 
-    func testLocalContextKeepsCurrentQuestionAndOnlyCompleteRecentMessages() throws {
+    func testLocalContextPreservesLongQuestionAndHistoryUntilBackendBudgetsIt() throws {
         let question = "Was muss ich beim Trockenfallen mit 1,5 m Tiefgang beachten?"
         let request = NautiInferenceRequest(messages: [
             .init(role: .user, text: String(repeating: "a", count: 1_000)),
             .init(role: .assistant, text: String(repeating: "b", count: 800)),
-            .init(role: .user, text: question)
+            .init(role: .user, text: question + String(repeating: " Kontext", count: 300))
         ])
         let result = try request.preparedForLocalModel()
-        XCTAssertEqual(result.messages.map(\.text), [String(repeating: "b", count: 800), question])
+        XCTAssertEqual(result.messages, request.messages)
         XCTAssertEqual(result.requestedAt, request.requestedAt)
-        let retry = try request.preparedForLocalModel(historyCharacterLimit: 0)
-        XCTAssertEqual(retry.messages.map(\.text), [question])
+        let retry = request.withoutHistory()
+        XCTAssertEqual(retry.messages, [request.messages[2]])
+        XCTAssertEqual(retry.requestedAt, request.requestedAt)
     }
 
-    func testLocalContextRejectsOversizedQuestionRatherThanTruncatingIt() {
+    func testLocalContextRejectsMissingOrEmptyCurrentQuestion() {
         let request = NautiInferenceRequest(messages: [
-            .init(role: .user, text: String(repeating: "x", count: 2_001))
+            .init(role: .user, text: " \n ")
         ])
         XCTAssertThrowsError(try request.preparedForLocalModel()) { error in
-            XCTAssertEqual(error as? LocalAIInferenceError, .contextTooLarge)
+            XCTAssertEqual(error as? LocalAIInferenceError, .generationFailed)
         }
+        XCTAssertThrowsError(try NautiInferenceRequest(messages: [.init(role: .assistant, text: "Moin")]).preparedForLocalModel())
     }
 
-    func testContextKeepsLatestTwelveMessagesWithinEightThousandCharacters() {
-        let messages = (0..<20).map { index in
-            NautiConversationMessage(
-                role: index.isMultiple(of: 2) ? .user : .assistant,
-                text: "\(index)-" + String(repeating: "x", count: 900)
-            )
-        }
-
-        let limited = NautiInferenceRequest(messages: messages).limited()
-
-        XCTAssertLessThanOrEqual(limited.messages.count, 12)
-        XCTAssertLessThanOrEqual(limited.messages.reduce(0) { $0 + $1.text.count }, 8_000)
-        XCTAssertTrue(limited.messages.last?.text.hasPrefix("19-") == true)
+    func testContextDropsWholeOldestRoundAndKeepsLatestQuestion() {
+        let request = NautiInferenceRequest(messages: [
+            .init(role: .assistant, text: "Moin"),
+            .init(role: .user, text: "Alte Frage"),
+            .init(role: .assistant, text: "Alte Antwort"),
+            .init(role: .assistant, text: "Ergänzung"),
+            .init(role: .user, text: "Neuere Frage"),
+            .init(role: .assistant, text: "Neuere Antwort"),
+            .init(role: .user, text: "Aktuelle Frage")
+        ])
+        let trimmed = request.droppingOldestConversationRound()
+        XCTAssertEqual(trimmed.messages.map(\.text), ["Neuere Frage", "Neuere Antwort", "Aktuelle Frage"])
+        XCTAssertEqual(trimmed.requestedAt, request.requestedAt)
+        let latestOnly = trimmed.droppingOldestConversationRound()
+        XCTAssertEqual(latestOnly.messages.map(\.text), ["Aktuelle Frage"])
+        XCTAssertEqual(latestOnly.droppingOldestConversationRound(), latestOnly)
     }
 
     func testPlanTripRequiresStartDestinationAndDeparture() {
@@ -289,6 +294,19 @@ final class LocalAIInferenceTests: XCTestCase {
         XCTAssertEqual(releaseCount, 1)
     }
 
+    func testManagerPassesFullQuestionAndHistoryToBackendForBudgeting() async throws {
+        let backend = SuccessfulLocalAIBackend()
+        let manager = LocalAIInferenceManager(backend: backend)
+        let request = NautiInferenceRequest(messages: [
+            .init(role: .user, text: "Ich heiße Lina."),
+            .init(role: .assistant, text: "Hallo Lina."),
+            .init(role: .user, text: "Fasse diesen Text zusammen: " + String(repeating: "Text ", count: 600))
+        ])
+        _ = try await manager.infer(request)
+        let received = await backend.lastRequest()
+        XCTAssertEqual(received, request)
+    }
+
     @MainActor
     func testAccessControllerMapsLocalAvailability() async {
         let client = StaticLocalAIClient(
@@ -297,8 +315,9 @@ final class LocalAIInferenceTests: XCTestCase {
         )
         let controller = AIAccessController(inferenceClient: client)
 
-        await controller.refresh()
+        let refreshedState = await controller.refresh()
 
+        XCTAssertEqual(refreshedState, .unavailable(.appleIntelligenceNotEnabled))
         XCTAssertEqual(controller.state, .unavailable(.appleIntelligenceNotEnabled))
         XCTAssertFalse(controller.state.canUseAssistant)
     }
@@ -394,11 +413,13 @@ private actor BlockingLocalAIBackend: LocalAIModelBackend {
 
 private actor SuccessfulLocalAIBackend: LocalAIModelBackend {
     private var releases = 0
+    private var receivedRequest: NautiInferenceRequest?
 
     func availability() async -> LocalAIAvailability { .available }
 
     func infer(_ request: NautiInferenceRequest) async throws -> NautiInferenceResult {
-        NautiInferenceResult(text: "Fertig", action: nil)
+        receivedRequest = request
+        return NautiInferenceResult(text: "Fertig", action: nil)
     }
 
     func releaseResources() async {
@@ -406,4 +427,5 @@ private actor SuccessfulLocalAIBackend: LocalAIModelBackend {
     }
 
     func releaseCount() -> Int { releases }
+    func lastRequest() -> NautiInferenceRequest? { receivedRequest }
 }

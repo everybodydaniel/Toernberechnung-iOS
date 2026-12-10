@@ -247,6 +247,7 @@ struct SettingsSheet: View {
                     appearanceSection
                     onboardingSection
                     sourcesSection
+                    emergencyContactsSection
                     privacySection
                     legalSection
                 }
@@ -392,12 +393,52 @@ struct SettingsSheet: View {
 
     private var sourcesSection: some View {
         settingsSection(title: "Datenquellen", icon: "network") {
-            sourceRow(name: "BSH", detail: "Gezeiten, Hoch- und Niedrigwasser sowie nautische Warnnachrichten", icon: "water.waves")
-            sourceRow(name: "WSV / ELWIS", detail: "Bekanntmachungen für Seefahrer", icon: "antenna.radiowaves.left.and.right")
+            sourceRow(name: "BSH", detail: "Gezeiten, Hoch- und Niedrigwasser, Wasserstandsvorhersage sowie nautische Warnnachrichten", icon: "water.waves")
+            sourceRow(name: "WSV / ELWIS", detail: "Bekanntmachungen für Seefahrer (BfS)", icon: "antenna.radiowaves.left.and.right")
             sourceRow(name: "BrightSky / DWD", detail: "Offene Wetter- und Winddaten des Deutschen Wetterdienstes für die Routenberechnung", icon: "wind")
             sourceRow(name: "Apple Weather", detail: "WeatherKit-Prognosen, Wind und Böen", icon: "cloud.sun.rain.fill")
-            sourceRow(name: "OpenStreetMap / OpenSeaMap", detail: "Kartendaten und Seezeichen; Lizenzhinweise direkt auf der Karte", icon: "map")
-            sourceRow(name: "Wattsegler", detail: "Veröffentlichte Lotungswerte mit Quellen- und Datumsangabe", icon: "ruler")
+            sourceRow(name: "OpenStreetMap / OpenSeaMap", detail: "Kartendaten und Seezeichen (Pricken & Lateraltonnen); Lizenzhinweise direkt auf der Karte", icon: "map")
+            sourceRow(
+                name: "WSV-Peilpläne (GeoNutzV)",
+                detail: SurveyedDepthCatalog.geoNutzVAttributionNotice,
+                icon: "ruler"
+            )
+            HStack(spacing: 14) {
+                Link("Plantabelle Emden", destination: SurveyedDepthCatalog.wsvPlantabelleOverviewURL)
+                Link("Peilpläne WHV", destination: SurveyedDepthCatalog.wsvWilhelmshavenOverviewURL)
+                Link("GeoNutzV", destination: SurveyedDepthCatalog.geoNutzVURL)
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Color.appPrimary)
+            .padding(.top, 2)
+        }
+    }
+
+    private var emergencyContactsSection: some View {
+        settingsSection(title: "Revier- & Notfallkontakte", icon: "sos") {
+            sourceRow(
+                name: "DGzRS · „Bremen Rescue“",
+                detail: "UKW Kanal 16 / 70 (DSC) · Tel. 0421 53687-0 · Mobilfunk-Kurzwahl 124 124 (Notfall auf See)",
+                icon: "phone.fill"
+            )
+            sourceRow(
+                name: "WSA Ems-Nordsee (Emden)",
+                detail: "Revier Ems bis Spiekeroog · Tel. 04921 802-386 · Aktuelle Peilpläne & BfS prüfen",
+                icon: "building.columns.fill"
+            )
+            sourceRow(
+                name: "WSA Weser-Jade-Nordsee (WHV)",
+                detail: "Revier Harle, Alte Harle & Wangerooge · Tel. 04421 186-337",
+                icon: "building.columns.fill"
+            )
+            HStack(spacing: 14) {
+                Link("ELWIS / BfS", destination: URL(string: "https://www.elwis.de/DE/dynamisch/Bfs/")!)
+                Link("BSH Warnungen", destination: URL(string: "https://www2.bsh.de/aktdat/nwn/nwn-nord.pdf")!)
+                Link("Seenotretter", destination: URL(string: "https://www.seenotretter.de/notfall")!)
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Color.appPrimary)
+            .padding(.top, 2)
         }
     }
 
@@ -416,7 +457,7 @@ struct SettingsSheet: View {
                         Text("Einführung erneut ansehen")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(Color.primary)
-                        Text("Törnplanung, Wetter und Crewspace")
+                        Text("Törnplanung, Wetter, Nauti und Crewspace")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(Color.secondary)
                     }
@@ -436,7 +477,7 @@ struct SettingsSheet: View {
     private var privacySection: some View {
         settingsSection(title: "Datenschutz & Privatsphäre", icon: "hand.raised.fill") {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Törns, Notizen, Crew-Daten und GPS-Aufzeichnungen werden lokal gespeichert. Wetter- und Kartenabfragen benötigen Internetverbindungen.")
+                Text("Törns, Logbücher, Crew-Daten und GPS-Spuren werden lokal gespeichert. Wetter-, Gezeiten- und Kartenabfragen nutzen Online-Schnittstellen; PDF- und Kalenderexporte erfolgen nur auf deinen Wunsch.")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Color.secondary)
 
@@ -716,6 +757,9 @@ struct PrivacyPolicySheet: View {
                         Text("Der Schutz deiner Daten hat bei TideNode oberste Priorität. Die App ist nach dem Grundsatz „Privacy by Design“ konzipiert.")
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(Color.secondary)
+                        Text("Stand: 10. Dezember 2026")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color.secondary)
                     }
                     .padding(.bottom, 6)
 
@@ -727,32 +771,51 @@ struct PrivacyPolicySheet: View {
 
                     privacyCard(
                         icon: "internaldrive",
-                        title: "Lokale Speicherung deiner Inhalte",
-                        detail: "Alle Törnplanungen, Routen, Logbücher, Crewdaten und Kalendertermine werden ausschließlich lokal auf deinem Gerät gespeichert."
+                        title: "Lokale Speicherung & Offline-Revierdaten",
+                        detail: "Törnplanungen, Logbücher inkl. Wegpunktberechnungen, GPS-Spuren, Bootseinstellungen, Crewdaten, Termine und Nauti-Chats werden ausschließlich lokal auf deinem Gerät gespeichert. "
+                            + "Auch das Pricken-Fahrwassernetz (OpenStreetMap) und amtliche WSV-Peilplan-Tiefen (GeoNutzV) liegen offline vor."
                     )
 
                     privacyCard(
                         icon: "location.fill",
                         title: "Standortdaten & Hintergrund-GPS",
-                        detail: "Deine GPS-Spur wird während eines aktiven Törns lokal im Logbuch gespeichert. "
-                            + "Für ortsbezogene Wetterabfragen und Kartenkacheln können Koordinaten oder "
-                            + "Informationen zum betrachteten Kartenausschnitt an externe Anbieter gelangen."
+                        detail: "Deine GPS-Spur wird während eines aktiven Törns lokal im Logbuch gespeichert und nicht an einen TideNode-Server gesendet. "
+                            + "Für ortsbezogene Wetterabfragen und Kartenkacheln können Koordinaten oder der betrachtete Kartenausschnitt an die genannten Dienste gelangen."
                     )
 
                     privacyCard(
                         icon: "water.waves",
-                        title: "Wetter- und Gezeitendaten",
-                        detail: "Gezeiten- und Wasserstandsvorhersagen stammen aus den amtlichen Schnittstellen des BSH "
-                            + "(Bundesamt für Seeschifffahrt und Hydrographie). Wetter- und Winddaten werden über die "
-                            + "BrightSky-Schnittstelle (DWD – Deutscher Wetterdienst) sowie Apple WeatherKit bezogen. "
-                            + "Dabei können Ortskoordinaten und technisch notwendige Verbindungsdaten übertragen werden."
+                        title: "Wetter, Gezeiten & amtliche Quellen",
+                        detail: "Gezeiten, Wasserstandsvorhersagen und Warnnachrichten stammen vom BSH. Wetter- und Winddaten werden über BrightSky (DWD) und Apple WeatherKit geladen. "
+                            + "Amtliche WSV-Peilplan-Tiefen liegen offline vor; erst wenn du externe Links zu WSV-Peilplänen (bscw.bund.de), ELWIS, BSH oder DGzRS öffnest, verbindet sich dein Gerät mit der jeweiligen Seite."
                     )
 
                     privacyCard(
-                        icon: "mic.fill",
-                        title: "Lokale Spracheingabe bei Nauti",
-                        detail: "Spracheingabe startet nur auf deinen Wunsch. Audio wird lokal verarbeitet und nicht gespeichert oder hochgeladen. "
-                            + "Fehlende Sprachmodelle können von Apple heruntergeladen werden. Den erkannten Text prüfst du vor dem Senden."
+                        icon: "map.fill",
+                        title: "Karten & Seezeichen",
+                        detail: "Für die Kartendarstellung lädt TideNode Karten- und Seezeichenkacheln über Apple MapKit, OpenStreetMap und OpenSeaMap. "
+                            + "Dabei werden IP-Adresse, der sichtbare Kartenausschnitt sowie ein technischer App-User-Agent übermittelt."
+                    )
+
+                    privacyCard(
+                        icon: "sparkles",
+                        title: "Nauti: On-Device KI & lokale Spracheingabe",
+                        detail: "Nauti nutzt Apples lokal ausgeführte Foundation Models ohne externen KI-Chatserver. "
+                            + "Spracheingabe startet nur auf deinen Wunsch, verarbeitet Audio lokal ohne Speicherung oder Upload und zeigt den Text vor dem Senden zur Prüfung an."
+                    )
+
+                    privacyCard(
+                        icon: "calendar.badge.plus",
+                        title: "Kalender (EventKit), PDF-Export & Teilen",
+                        detail: "Crew- und Törntermine werden nur auf deinen ausdrücklichen Wunsch über den iOS-Kalenderdialog gespeichert. "
+                            + "PDF-Logbücher (inkl. Boots-, Crew- und Notfalldaten) sowie .ics-Dateien entstehen lokal und verlassen das Gerät erst durch deine Freigabe im Teilen-Menü."
+                    )
+
+                    privacyCard(
+                        icon: "person.text.rectangle",
+                        title: "Verantwortlicher, Kontakt & deine Rechte",
+                        detail: "Verantwortlich: Daniel Horst · Kontakt: tidenode@gmx.de. "
+                            + "Du hast nach DSGVO Rechte auf Auskunft, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit, Widerspruch sowie Beschwerde bei einer Aufsichtsbehörde."
                     )
 
                     Link(destination: URL(string: "https://everybodydaniel.github.io/Toernberechnung-iOS/datenschutz.html")!) {

@@ -47,8 +47,14 @@ struct TideReading: Equatable, Sendable {
     var nextEvent: TideEvent? { events.first }
 
     var summary: String {
-        events.prefix(4).map { "\($0.type) \(Self.timeFormatter.string(from: $0.time)) \($0.heightText)" }
-            .joined(separator: " | ")
+        events.prefix(4).map { event in
+            let time = Self.timeFormatter.string(from: event.time)
+            if let height = event.heightMeters {
+                return "\(event.type) \(time) \(String(format: "%.2f m SKN", height))"
+            }
+            return "\(event.type) \(time)"
+        }
+        .joined(separator: " | ")
     }
 
     func movement(at date: Date) -> TideMovement {
@@ -84,6 +90,8 @@ struct TideEvent: Identifiable, Equatable, Sendable {
     let phase: String?
     var currentTimestampIsISO8601: Bool = true
     var usesAstronomicalPrediction: Bool = false
+    /// Wetterbedingte Wasserstandsabweichung (Windstau = Prognose − astronomische Vorausberechnung) in Metern.
+    var surgeMeters: Double? = nil
 
     var id: String { "\(time.timeIntervalSince1970)-\(type)" }
     var symbol: String { type == "HW" ? "arrow.up.circle.fill" : "arrow.down.circle.fill" }

@@ -83,13 +83,10 @@ final class NavigationTracker {
     func update(location: CLLocation, speedKnots: Double) {
         guard let route = activeRoute, route.waypoints.count >= 2 else { return }
 
-        let coords: [CLLocationCoordinate2D] = route.waypoints.compactMap { wp in
-            guard let lat = wp.latitude, let lon = wp.longitude else { return nil }
-            return CLLocationCoordinate2D(latitude: lat, longitude: lon)
-        }
+        let coords = route.trackCoordinates
         guard coords.count >= 2 else { return }
 
-        // 1. Streckenabschnitt mit dem kleinsten senkrechten Abstand suchen.
+        // 1. Streckenabschnitt entlang der Pricken-Polylinie mit dem kleinsten XTE suchen.
         let user = location.coordinate
         var bestSegment = 0
         var bestXTE = Double.infinity
@@ -101,25 +98,32 @@ final class NavigationTracker {
             }
         }
         let segmentEndIndex = bestSegment + 1
-        let endWP = route.waypoints[segmentEndIndex]
         activeWaypointIndex = segmentEndIndex
 
-        // 2. Nächsten vom Nutzer gewählten Hafen ab segmentEndIndex ermitteln.
-        let nextHarbourIndex = (segmentEndIndex ..< route.waypoints.count).first { idx in
-            userWaypointIDs.contains(route.waypoints[idx].id)
-        } ?? (route.waypoints.count - 1)
-        activeWaypointName = route.waypoints[nextHarbourIndex].name
+        // 2. Nächsten vom Nutzer gewählten Hafen entlang der Spur ermitteln.
+        let userHarbourIndices: [(waypointIndex: Int, trackIndex: Int)] = route.waypoints.enumerated().compactMap { idx, wp in
+            guard idx > 0, userWaypointIDs.contains(wp.id) || idx == route.waypoints.count - 1,
+                  let lat = wp.latitude, let lon = wp.longitude else { return nil }
+            let target = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+            let trackIdx = Self.nearestTrackIndex(to: target, in: coords)
+            return (idx, trackIdx)
+        }
+        let nextHarbour = userHarbourIndices.first { $0.trackIndex >= segmentEndIndex }
+            ?? userHarbourIndices.last
+        let nextHarbourTrackIndex = nextHarbour?.trackIndex ?? (coords.count - 1)
+        let nextHarbourWaypointIndex = nextHarbour?.waypointIndex ?? (route.waypoints.count - 1)
+        activeWaypointName = route.waypoints[nextHarbourWaypointIndex].name
 
-        // 3. Strecke entlang der Route zum nächsten Hafen berechnen.
+        // 3. Strecke entlang der Pricken-Route zum nächsten Hafen berechnen.
         let toHarbourMeters = Self.alongRouteDistanceMeters(
             from: location,
             startIndex: segmentEndIndex,
-            endIndex: nextHarbourIndex,
+            endIndex: nextHarbourTrackIndex,
             coords: coords
         )
         distanceToWaypointNm = toHarbourMeters / 1852.0
 
-        // 4. Strecke entlang der Route zum Ziel berechnen.
+        // 4. Strecke entlang der Pricken-Route zum Ziel berechnen.
         let lastIndex = coords.count - 1
         let toFinalMeters = Self.alongRouteDistanceMeters(
             from: location,
@@ -144,14 +148,60 @@ final class NavigationTracker {
         crossTrackErrorMeters = bestXTE
         isOffCourse = bestXTE > offCourseThresholdMeters
 
-        // 7. Rechtweisende Peilung zum nächsten Dijkstra-Wegpunkt bestimmen.
-        bearingToWaypointDegrees = Self.bearing(from: user, to: coords[segmentEndIndex])
+        // 7. Rechtweisende Peilung mit Vorausschau (>= 150 m entlang der Pricken-Linie).
+        let lookaheadCoord = Self.lookaheadCoordinate(
+            from: location,
+            startIndex: segmentEndIndex,
+            coords: coords,
+            minDistanceMeters: 150
+        )
+        bearingToWaypointDegrees = Self.bearing(from: user, to: lookaheadCoord)
 
         // 8. Ankunft dauerhaft vormerken.
         let finalLoc = CLLocation(latitude: coords[lastIndex].latitude,
                                   longitude: coords[lastIndex].longitude)
         hasArrived = location.distance(from: finalLoc) <= 50
-        _ = endWP   // Warnung für ungenutzten Wert vermeiden; für spätere Verwendung vorgesehen
+    }
+
+    private nonisolated static func nearestTrackIndex(
+        to target: CLLocationCoordinate2D,
+        in coords: [CLLocationCoordinate2D]
+    ) -> Int {
+        var bestIdx = coords.count - 1
+        var bestDist = Double.infinity
+        let targetLoc = CLLocation(latitude: target.latitude, longitude: target.longitude)
+        for (idx, c) in coords.enumerated() {
+            let d = targetLoc.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude))
+            if d < bestDist {
+                bestDist = d
+                bestIdx = idx
+            }
+        }
+        return bestIdx
+    }
+
+    private nonisolated static func lookaheadCoordinate(
+        from location: CLLocation,
+        startIndex: Int,
+        coords: [CLLocationCoordinate2D],
+        minDistanceMeters: Double
+    ) -> CLLocationCoordinate2D {
+        guard startIndex < coords.count else { return coords.last ?? location.coordinate }
+        var accumulated = location.distance(
+            from: CLLocation(latitude: coords[startIndex].latitude, longitude: coords[startIndex].longitude)
+        )
+        if accumulated >= minDistanceMeters || startIndex == coords.count - 1 {
+            return coords[startIndex]
+        }
+        for i in startIndex ..< (coords.count - 1) {
+            let a = CLLocation(latitude: coords[i].latitude, longitude: coords[i].longitude)
+            let b = CLLocation(latitude: coords[i + 1].latitude, longitude: coords[i + 1].longitude)
+            accumulated += a.distance(from: b)
+            if accumulated >= minDistanceMeters {
+                return coords[i + 1]
+            }
+        }
+        return coords[coords.count - 1]
     }
 
     // MARK: - Geometrische Hilfsfunktionen ohne Zustandsänderung

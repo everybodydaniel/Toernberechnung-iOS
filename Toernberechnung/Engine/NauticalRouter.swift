@@ -28,17 +28,25 @@ enum NauticalRouter {
             CLLocationCoordinate2D(latitude: lat, longitude: lon)
         }
 
-        /// Zusätzliche Gezeitenangaben für `RouteExpander`. Bei Fahrwasserpunkten
-        /// übernimmt der aufrufende Code die Werte vom nächsten gewählten Wegpunkt.
-        var tideStationID: String? { nil }
-        var hwOffsetMinutes: Int { 0 }
+        let tideStationID: String?
+        let hwOffsetMinutes: Int
 
-        fileprivate init(_ id: String, _ lat: Double, _ lon: Double, _ chartDepth: Double = -1.5, isSeegat: Bool = false) {
+        init(
+            _ id: String,
+            _ lat: Double,
+            _ lon: Double,
+            _ chartDepth: Double = -1.5,
+            isSeegat: Bool = false,
+            tideStationID: String? = nil,
+            hwOffsetMinutes: Int = 0
+        ) {
             self.id = id
             self.lat = lat
             self.lon = lon
             self.chartDepth = chartDepth
             self.isSeegat = isSeegat
+            self.tideStationID = tideStationID
+            self.hwOffsetMinutes = hwOffsetMinutes
         }
     }
 
@@ -363,9 +371,33 @@ enum NauticalRouter {
     /// in ihrer Reihenfolge zurück. Bei der Darstellung dürfen keine Zwischenpunkte
     /// aus der Routenlinie entfernt werden.
     static func route(from start: CLLocationCoordinate2D, to end: CLLocationCoordinate2D) -> [Waypoint] {
-        // Die Tiefenbewertung verwendet den Fahrwasserpfad aus dem Katalog.
-        // Rasterrouten und Vereinfachungen dürfen dessen Tiefenwerte nicht ersetzen:
-        // SeaMask-Tiefen sind Orientierungshilfen und keine vermessenen Lottiefen.
+        // Primär das einheitliche ostfriesische Pricken-/Tonnen-Fahrwassernetz verwenden.
+        if let fairway = NauticalFairwayGraph.shared.route(from: start, to: end) {
+            var result: [Waypoint] = []
+            if let startNode = NauticalFairwayGraph.shared.nodesByID[fairway.fromNodeID] {
+                result.append(Waypoint(startNode.id, startNode.latitude, startNode.longitude, 1.0))
+            }
+            for cp in fairway.checkpoints {
+                result.append(Waypoint(
+                    cp.id,
+                    cp.coordinate.latitude,
+                    cp.coordinate.longitude,
+                    cp.chartDepthMeters,
+                    isSeegat: false,
+                    tideStationID: cp.tideStationID,
+                    hwOffsetMinutes: cp.hwOffsetMinutes
+                ))
+            }
+            if fairway.toNodeID != fairway.fromNodeID,
+               let endNode = NauticalFairwayGraph.shared.nodesByID[fairway.toNodeID] {
+                result.append(Waypoint(endNode.id, endNode.latitude, endNode.longitude, 1.0))
+            }
+            if !result.isEmpty {
+                return result
+            }
+        }
+
+        // Fallback außerhalb Ostfrieslands (z. B. Jade / Wilhelmshaven).
         let startWP = nearest(to: start)
         let endWP = nearest(to: end)
         if startWP.id == endWP.id { return [startWP] }

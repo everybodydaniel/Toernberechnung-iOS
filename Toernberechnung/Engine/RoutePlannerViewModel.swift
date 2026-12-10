@@ -64,7 +64,14 @@ final class RoutePlannerViewModel {
     private var isApplyingDeparture = false
     var planningDay: Date {
         get { AppDateFormatters.berlinCalendar.startOfDay(for: departure) }
-        set { departure = AppDateFormatters.berlinCalendar.startOfDay(for: newValue) }
+        set {
+            let now = nowProvider()
+            if AppDateFormatters.berlinCalendar.isDate(newValue, inSameDayAs: now) {
+                departure = now
+            } else {
+                departure = AppDateFormatters.berlinCalendar.startOfDay(for: newValue)
+            }
+        }
     }
     var speedKnots: Double = RoutePlannerViewModel.loadSpeedFromSettings() {
         didSet {
@@ -85,6 +92,9 @@ final class RoutePlannerViewModel {
     // MARK: - Berechnungszustand
 
     var routePlan: RoutePlan?
+    /// Wählbare Alternativrouten (z. B. innenrum über Borkumer Wattfahrwasser vs. außenrum über Westerems/Osterems).
+    var routeAlternatives: [RouteAlternativeOption] = []
+    var selectedAlternativeID: String?
     var calculationResult: RouteCalculationResult?
     /// Zusammenfassung nach Streckenabschnitten für die Oberfläche; zeigt nur gewählte Häfen.
     var routeSummary: RouteSummary?
@@ -100,6 +110,8 @@ final class RoutePlannerViewModel {
     var passageWindows: [PassageWindowScanner.Window] = []
     var isSearchingWindow: Bool = false
     var passageWindowMessage: String?
+    /// Aktuelle BSH-Tidenphase am Reisetag (z. B. "Springtide (Sp)", "Mitteltide (Mt)", "Nipptide (Np)").
+    var tidalPhaseLabel: String?
 
     // MARK: - Wetterstatus
 
@@ -176,10 +188,24 @@ final class RoutePlannerViewModel {
             }
             return "Ausreichend Wassertiefe und sichere Wetterbedingungen."
         case .warning:
+            let weatherReason: String? = {
+                if case .ready(_, let batch) = routeWeatherValidationState {
+                    return Self.weatherReasonSummary(batch: batch, calculationResult: calculationResult)
+                }
+                return nil
+            }()
             if weatherStatus == .warning {
-                return hasIncompleteWeatherCoverage
-                    ? "Wetter erfordert Aufmerksamkeit; die Routenabdeckung ist teilweise unvollständig."
-                    : "Wetterbedingungen erfordern erhöhte Aufmerksamkeit (Wind/Böen)."
+                let tidalOK = calculationResult?.tidalStatus == .go
+                let trigger = weatherReason ?? "Wind/Böen auf der Route"
+                if tidalOK {
+                    return hasIncompleteWeatherCoverage
+                        ? "Wassertiefe ok · \(trigger) (Wetter teilweise unvollständig)"
+                        : "Wassertiefe ok · \(trigger)"
+                }
+                if let worst = calculationResult?.worstClearanceUnderKeel, worst < boatSettings.safetyMarginMeters {
+                    return String(format: "Knappe Reserve (%.2f m WuK) & %@", worst, trigger)
+                }
+                return "Wetterwarnung: \(trigger)"
             }
             guard let result = calculationResult else { return nil }
             if let worst = result.worstClearanceUnderKeel, worst < boatSettings.safetyMarginMeters {
@@ -196,6 +222,12 @@ final class RoutePlannerViewModel {
                 return String(format: "Untiefe: %.2f m WuK an %@", worst, SurveyedDepthCatalog.displayName(for: bn))
             }
             if weatherStatus == .noGo {
+                if case .ready(_, let batch) = routeWeatherValidationState,
+                   let reason = Self.weatherReasonSummary(batch: batch, calculationResult: calculationResult) {
+                    return calculationResult?.tidalStatus == .go
+                        ? "Wassertiefe ok · Starkwetter (\(reason))"
+                        : "Starkwetter auf der Route (\(reason))"
+                }
                 return "Starkwind oder Sturm auf der Route."
             }
             return "Unzureichende Wassertiefe oder unpassierbare Bedingungen."
@@ -258,6 +290,8 @@ final class RoutePlannerViewModel {
     private let calculationService: RouteCalculationService
     private let tideDataProvider: TideDataProvider
     private let passageScanner: PassageWindowScanner
+    /// Zeitquelle für automatische Heute-Erkennung (für deterministische Tests überschreibbar).
+    var nowProvider: () -> Date = Date.init
     private var calculationTask: Task<Void, Never>?
     private var passageWindowTask: Task<Void, Never>?
 
@@ -469,9 +503,19 @@ final class RoutePlannerViewModel {
         // Kennungen der gewählten Wegpunkte für die Zusammenfassung speichern.
         userWaypointIDs = userWPs.map(\.id)
 
-        // Dijkstra-Fahrwasserpunkte einfügen, damit die Berechnung
-        // auch flache Wattabschnitte und Engstellen prüft.
-        let plan = RouteExpander.expandWithFairwayWaypoints(basePlan)
+        // Fahrwasser- und Wattenhoch-Abschnitte einfügen und ggf. Alternativen (z. B. Außenrum Borkum) aufbauen.
+        let primaryPlan = RouteExpander.expandWithFairwayWaypoints(basePlan)
+        let alternatives = RouteExpander.buildAlternatives(for: basePlan, primaryPlan: primaryPlan)
+        routeAlternatives = alternatives
+        let activeOption: RouteAlternativeOption? = {
+            if let currentID = selectedAlternativeID,
+               let matching = alternatives.first(where: { $0.id == currentID }) {
+                return matching
+            }
+            return alternatives.first
+        }()
+        selectedAlternativeID = activeOption?.id
+        let plan = activeOption?.plan ?? primaryPlan
         routePlan = plan
         for stationID in Set(plan.waypoints.map(\.tidalReferenceStationID)) {
             if confirmedComparisonGaugeIDs[stationID] == nil,
@@ -484,12 +528,38 @@ final class RoutePlannerViewModel {
         runCalculation(plan: plan)
     }
 
+    /// Wechselt interaktiv zwischen verfügbaren Routenvarianten (z. B. per Tipp auf die Alternativlinie auf der Karte).
+    func selectRouteAlternative(id: String) {
+        guard id != selectedAlternativeID,
+              let option = routeAlternatives.first(where: { $0.id == id }) else { return }
+        selectedAlternativeID = option.id
+        var updatedPlan = option.plan
+        updatedPlan.plannedStartTime = departure
+        updatedPlan.date = planningDay
+        updatedPlan.bshWaterLevelCorrectionMeters = bshWaterLevelCorrection
+        for i in updatedPlan.legs.indices {
+            updatedPlan.legs[i].speedThroughWaterKnots = speedKnots
+        }
+        routePlan = updatedPlan
+        for stationID in Set(updatedPlan.waypoints.map(\.tidalReferenceStationID)) {
+            if confirmedComparisonGaugeIDs[stationID] == nil,
+               let comparison = BSHTideStationCatalog.requiredComparisonStation(for: stationID)
+                ?? BSHTideStationCatalog.nearestComparisonStation(for: stationID) {
+                confirmedComparisonGaugeIDs[stationID] = comparison.id
+            }
+        }
+        invalidateRouteWeatherValidation()
+        runCalculation(plan: updatedPlan)
+    }
+
     private func clearCalculatedRoute() {
         calculationTask?.cancel()
         passageWindowTask?.cancel()
         calculationTask = nil
         passageWindowTask = nil
         routePlan = nil
+        routeAlternatives = []
+        selectedAlternativeID = nil
         calculationResult = nil
         routeSummary = nil
         userWaypointIDs = []
@@ -498,6 +568,7 @@ final class RoutePlannerViewModel {
         passageWindow = nil
         passageWindows = []
         passageWindowMessage = nil
+        tidalPhaseLabel = nil
         isSearchingWindow = false
         invalidateRouteWeatherValidation()
     }
@@ -536,46 +607,87 @@ final class RoutePlannerViewModel {
         passageWindow = nil
         passageWindows = []
         passageWindowMessage = nil
+        tidalPhaseLabel = nil
         isSearchingWindow = true
         invalidateRouteWeatherValidation()
         calculationTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            let solution = await self.passageScanner.solve(
+            let now = self.nowProvider()
+            let isToday = AppDateFormatters.berlinCalendar.isDate(plan.date, inSameDayAs: now)
+            var scanner = self.passageScanner
+            if isToday {
+                let nextMinute = Date(timeIntervalSince1970: ceil(now.timeIntervalSince1970 / 60) * 60)
+                scanner.notBefore = nextMinute
+            }
+            let solution = await scanner.solve(
                 route: plan, boatSettings: self.boatSettings, tideDataProvider: self.tideDataProvider,
                 confirmedComparisonGaugeIDs: self.confirmedComparisonGaugeIDs
             )
             guard !Task.isCancelled else { return }
             self.passageWindows = solution.routeWindows.filter(\.hasUsableDuration)
-            self.passageWindow = self.passageWindows.first { $0.contains(plan.plannedStartTime) }
-                ?? self.passageWindows.first { $0.start > plan.plannedStartTime }
-                ?? self.passageWindows.last
+            self.passageWindow = Self.selectAutomaticWindow(
+                from: self.passageWindows,
+                isToday: isToday
+            )
             if !solution.missingWaypointNames.isEmpty {
                 self.passageWindowMessage = "Daten fehlen: " + solution.missingWaypointNames
                     .map(SurveyedDepthCatalog.displayName(for:)).joined(separator: ", ")
             } else if solution.hasInvalidLeg {
                 self.passageWindowMessage = "Fahrtzeit nicht berechenbar: Geschwindigkeit, Strom oder Strecke prüfen."
             } else if self.passageWindows.isEmpty && !solution.routeWindows.isEmpty {
-                self.passageWindowMessage = "Nur einzelne Prüfzeitpunkte erfüllen die Reserve; kein nutzbares Abfahrtsfenster."
+                self.passageWindowMessage = isToday
+                    ? "Heute ist kein ausreichend langes Abfahrtsfenster mehr möglich. Bitte wähle einen anderen Tag."
+                    : "Nur einzelne Prüfzeitpunkte erfüllen die Reserve; kein nutzbares Abfahrtsfenster."
             } else if solution.routeWindows.isEmpty {
-                self.passageWindowMessage = solution.hasCoverageGaps
-                    ? "Gezeitendaten unvollständig. Kein Abfahrtsfenster ableitbar."
-                    : solution.bottlenecks.allSatisfy({ $0.departureWindow != nil })
+                if solution.hasCoverageGaps {
+                    self.passageWindowMessage = "Gezeitendaten unvollständig. Kein Abfahrtsfenster ableitbar."
+                } else if isToday {
+                    self.passageWindowMessage = "Heute ist kein passendes Abfahrtsfenster mehr möglich. Bitte wähle einen anderen Tag."
+                } else {
+                    self.passageWindowMessage = solution.bottlenecks.allSatisfy({ $0.departureWindow != nil })
                         ? String(format: "Die Gezeitenfenster der Engstellen überschneiden sich bei %.1f kn nicht. Zwischenstopp oder andere Route prüfen.", self.speedKnots)
                         : String(format: "Mindestens eine Engstelle ist an diesem Tag bei %.1f kn nicht sicher passierbar. Zwischenstopp oder andere Route prüfen.", self.speedKnots)
+                }
             } else if solution.hasCoverageGaps {
                 self.passageWindowMessage = "Das Fenster gilt für den Abschnitt mit verfügbaren Gezeitendaten."
             }
             self.isSearchingWindow = false
+            self.tidalPhaseLabel = solution.tidalPhaseLabel
             var selectedPlan = plan
+            if let phase = solution.tidalPhaseLabel {
+                selectedPlan.tidalStateLabel = phase
+            }
             if let window = self.passageWindow {
                 selectedPlan.plannedStartTime = window.recommendedDeparture
                 self.isApplyingDeparture = true
                 self.departure = window.recommendedDeparture
                 self.isApplyingDeparture = false
+            } else if isToday {
+                selectedPlan.plannedStartTime = now
             }
             self.routePlan = selectedPlan
             await self.calculateSelectedDeparture(selectedPlan)
         }
+    }
+
+    /// Wählt automatisch das passende Passagefenster ohne manuelle Benutzerauswahl:
+    /// - Heute: erstes noch verbleibendes Fenster ab der aktuellen Uhrzeit (abgelaufene Fenster sind bereits ausgeschlossen).
+    /// - Andere Tage: bevorzugt ein Tagesfenster (06:00–21:00 Uhr), bei mehreren das Fenster mit größtem WuK.
+    static func selectAutomaticWindow(
+        from windows: [PassageWindowScanner.Window],
+        isToday: Bool
+    ) -> PassageWindowScanner.Window? {
+        guard !windows.isEmpty else { return nil }
+        if isToday {
+            return windows.first
+        }
+        let calendar = AppDateFormatters.berlinCalendar
+        let daytime = windows.filter { window in
+            let hour = calendar.component(.hour, from: window.recommendedDeparture)
+            return hour >= 6 && hour < 21
+        }
+        let candidates = daytime.isEmpty ? windows : daytime
+        return candidates.max { $0.recommendedClearanceMeters < $1.recommendedClearanceMeters }
     }
 
     @MainActor

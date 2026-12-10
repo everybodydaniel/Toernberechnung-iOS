@@ -36,6 +36,10 @@ struct CompactMapView: UIViewRepresentable {
     var focusCoordinate: CLLocationCoordinate2D?
     var focusWarning: MaritimeWarning?
     var onSelectWarning: ((MaritimeWarning) -> Void)?
+    /// Wählbare Alternativrouten (z. B. Borkumer Wattfahrwasser vs. Außenrum über Westerems/Osterems).
+    var alternativeRoutes: [RouteAlternativeOption] = []
+    var selectedAlternativeID: String?
+    var onSelectAlternative: ((String) -> Void)?
 
     // MARK: - UIViewRepresentable
 
@@ -50,6 +54,11 @@ struct CompactMapView: UIViewRepresentable {
 
         Self.installBaseAndSeamarkOverlays(on: map)
         Self.installProtectedZoneOverlays(on: map)
+
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleMapTap(_:)))
+        tap.cancelsTouchesInView = false
+        tap.delegate = context.coordinator
+        map.addGestureRecognizer(tap)
 
         // Anfänglicher Mittelpunkt.
         let center: CLLocationCoordinate2D
@@ -78,7 +87,10 @@ struct CompactMapView: UIViewRepresentable {
             breadcrumbCoordinates: breadcrumbCoordinates,
             focusCoordinate: focusCoordinate,
             focusWarning: focusWarning,
-            onSelectWarning: onSelectWarning
+            onSelectWarning: onSelectWarning,
+            alternativeRoutes: alternativeRoutes,
+            selectedAlternativeID: selectedAlternativeID,
+            onSelectAlternative: onSelectAlternative
         )
     }
 
@@ -118,11 +130,15 @@ struct CompactMapView: UIViewRepresentable {
 
     // MARK: - Koordinator (MKMapViewDelegate)
 
-    final class Coordinator: NSObject, MKMapViewDelegate {
+    final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
 
         private var lastRouteKey: String = ""
+        private var lastEndpointKey: String = ""
         private var lastFocusCoordinate: CLLocationCoordinate2D?
         var onSelectWarning: ((MaritimeWarning) -> Void)?
+        var onSelectAlternative: ((String) -> Void)?
+        private var activeTrackForHitTest: [CLLocationCoordinate2D] = []
+        private var inactiveAlternativesForHitTest: [(id: String, coords: [CLLocationCoordinate2D])] = []
 
         /// Gespeichert, damit nach Fertigstellung der SeaMask die letzte Route neu gezeichnet werden kann.
         private weak var lastMap: MKMapView?
@@ -137,6 +153,36 @@ struct CompactMapView: UIViewRepresentable {
             let breadcrumbCoordinates: [CLLocationCoordinate2D]
             let focusCoordinate: CLLocationCoordinate2D?
             let focusWarning: MaritimeWarning?
+            let alternativeRoutes: [RouteAlternativeOption]
+            let selectedAlternativeID: String?
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+
+        @objc func handleMapTap(_ recognizer: UITapGestureRecognizer) {
+            guard recognizer.state == .ended,
+                  let map = lastMap,
+                  let inputs = lastInputs,
+                  !inputs.voyageActive,
+                  !inactiveAlternativesForHitTest.isEmpty else { return }
+
+            let tapPoint = recognizer.location(in: map)
+            let activeDistance = Self.screenDistance(from: tapPoint, to: activeTrackForHitTest, on: map)
+            var bestAlt: (id: String, dist: CGFloat)?
+            for alt in inactiveAlternativesForHitTest {
+                let d = Self.screenDistance(from: tapPoint, to: alt.coords, on: map)
+                if d <= 26, (bestAlt == nil || d < bestAlt!.dist) {
+                    bestAlt = (alt.id, d)
+                }
+            }
+            if let bestAlt, bestAlt.dist + 4 < activeDistance {
+                onSelectAlternative?(bestAlt.id)
+            }
         }
 
         override init() {
@@ -171,7 +217,10 @@ struct CompactMapView: UIViewRepresentable {
                     breadcrumbCoordinates: inputs.breadcrumbCoordinates,
                     focusCoordinate: inputs.focusCoordinate,
                     focusWarning: inputs.focusWarning,
-                    onSelectWarning: onSelectWarning
+                    onSelectWarning: onSelectWarning,
+                    alternativeRoutes: inputs.alternativeRoutes,
+                    selectedAlternativeID: inputs.selectedAlternativeID,
+                    onSelectAlternative: onSelectAlternative
                 )
             }
         }
@@ -205,10 +254,13 @@ struct CompactMapView: UIViewRepresentable {
                     renderer.strokeColor = UIColor.systemOrange.withAlphaComponent(0.85)
                     renderer.lineWidth = 3
                     renderer.lineDashPattern = [2, 4] // gestrichelte Fahrtspur
+                } else if polyline.title?.hasPrefix("alternative:") == true {
+                    renderer.strokeColor = UIColor(red: 0.28, green: 0.48, blue: 0.82, alpha: 0.52)
+                    renderer.lineWidth = 4.5
                 } else {
                     let status: WaypointStatus = polyline.title.flatMap(WaypointStatus.init(rawValue:)) ?? .go
                     renderer.strokeColor = Self.routeUIColor(for: status)
-                    renderer.lineWidth = 5
+                    renderer.lineWidth = 5.5
                 }
                 renderer.lineCap = .round
                 renderer.lineJoin = .round
@@ -242,6 +294,16 @@ struct CompactMapView: UIViewRepresentable {
                 view.centerOffset = CGPoint(x: 0, y: -12)
                 return view
             }
+            if let altPin = annotation as? RouteAlternativeAnnotation {
+                let reuseID = "pin-route-alternative"
+                let view = mapView.dequeueReusableAnnotationView(withIdentifier: reuseID)
+                    ?? MKAnnotationView(annotation: altPin, reuseIdentifier: reuseID)
+                view.annotation = altPin
+                view.image = Self.alternativePillImage(text: altPin.labelText)
+                view.canShowCallout = false
+                view.centerOffset = CGPoint(x: 0, y: -(view.image?.size.height ?? 24) / 2)
+                return view
+            }
             guard let pin = annotation as? RoutePinAnnotation else { return nil }
 
             let reuseID = "pin-\(pin.kind.rawValue)"
@@ -258,6 +320,9 @@ struct CompactMapView: UIViewRepresentable {
             if let warningPin = view.annotation as? WarningPinAnnotation, let warning = warningPin.warning {
                 onSelectWarning?(warning)
                 mapView.deselectAnnotation(warningPin, animated: false)
+            } else if let altPin = view.annotation as? RouteAlternativeAnnotation {
+                onSelectAlternative?(altPin.alternativeID)
+                mapView.deselectAnnotation(altPin, animated: false)
             }
         }
 
@@ -274,9 +339,13 @@ struct CompactMapView: UIViewRepresentable {
             breadcrumbCoordinates: [CLLocationCoordinate2D],
             focusCoordinate: CLLocationCoordinate2D? = nil,
             focusWarning: MaritimeWarning? = nil,
-            onSelectWarning: ((MaritimeWarning) -> Void)? = nil
+            onSelectWarning: ((MaritimeWarning) -> Void)? = nil,
+            alternativeRoutes: [RouteAlternativeOption] = [],
+            selectedAlternativeID: String? = nil,
+            onSelectAlternative: ((String) -> Void)? = nil
         ) {
             self.onSelectWarning = onSelectWarning
+            self.onSelectAlternative = onSelectAlternative
             // Letzte Eingaben speichern, damit die Route nach Fertigstellung
             // der SeaMask erneut gezeichnet werden kann.
             lastMap = map
@@ -288,7 +357,9 @@ struct CompactMapView: UIViewRepresentable {
                 voyageActive: voyageActive,
                 breadcrumbCoordinates: breadcrumbCoordinates,
                 focusCoordinate: focusCoordinate,
-                focusWarning: focusWarning
+                focusWarning: focusWarning,
+                alternativeRoutes: alternativeRoutes,
+                selectedAlternativeID: selectedAlternativeID
             )
 
             // Falls vorhanden, auf die Koordinate der Warnung zentrieren
@@ -340,11 +411,13 @@ struct CompactMapView: UIViewRepresentable {
             let wpKey = routePlan?.waypoints
                 .map { "\($0.name):\($0.latitude ?? 0):\($0.longitude ?? 0)" }
                 .joined(separator: "|") ?? ""
+            let geomCount = routePlan?.legs.reduce(0) { $0 + ($1.geometry?.count ?? 0) } ?? 0
             let resultKey = waypointResults?
                 .map { "\($0.waypoint.name):\($0.status.rawValue)" }
                 .joined(separator: "|") ?? ""
             let breadcrumbKey = "bc:\(breadcrumbCoordinates.count)"
-            let key = "\(start?.id ?? "none")|\(destination?.id ?? "none")|\(wpKey)|\(resultKey)|voyage:\(voyageActive)|\(breadcrumbKey)|mask:\(SeaMask.shared.isReady)"
+            let altKey = "\(selectedAlternativeID ?? "none"):\(alternativeRoutes.map(\.id).joined(separator: ","))"
+            let key = "\(start?.id ?? "none")|\(destination?.id ?? "none")|\(wpKey)|g:\(geomCount)|\(altKey)|\(resultKey)|voyage:\(voyageActive)|\(breadcrumbKey)|mask:\(SeaMask.shared.isReady)"
             guard key != lastRouteKey else { return }
             lastRouteKey = key
 
@@ -372,19 +445,51 @@ struct CompactMapView: UIViewRepresentable {
                 CompactMapView.installProtectedZoneOverlays(on: map)
             }
 
-            guard let start, let destination else { return }
+            guard let start, let destination else {
+                activeTrackForHitTest = []
+                inactiveAlternativesForHitTest = []
+                return
+            }
 
-            // 1. Routenlinie aus der vollständigen Dijkstra-Wegpunktliste aufbauen.
+            // 1. Routenlinie aus der vollständigen Pricken-Wegpunktliste aufbauen.
             let routeCoords = Self.routeCoordinates(
                 for: routePlan,
                 start: start,
                 destination: destination
             )
             guard !routeCoords.isEmpty else { return }
+            activeTrackForHitTest = routeCoords
 
-            // 2. Routenlinie nach Wegpunktstatus aufteilen, damit Abschnitte
-            //    grün, orange oder rot dargestellt werden können. Ohne Einzelstatus
-            //    wird eine gemeinsame Linie mit `.go` verwendet.
+            // 1b. Inaktive Alternativrouten (wie bei Google Maps) zuerst darunter zeichnen
+            //     und mit schwebendem Tipp-Label versehen.
+            var allBoundsCoords = routeCoords
+            var hitTestAlternatives: [(id: String, coords: [CLLocationCoordinate2D])] = []
+            var alternativePins: [RouteAlternativeAnnotation] = []
+            if !voyageActive, alternativeRoutes.count > 1 {
+                let activeDist = alternativeRoutes.first(where: { $0.id == selectedAlternativeID })?.distanceNm
+                    ?? (routePlan?.legs.reduce(0.0) { $0 + $1.distanceNm } ?? 0)
+                for option in alternativeRoutes where option.id != selectedAlternativeID {
+                    let altCoords = option.plan.trackCoordinates
+                    guard altCoords.count >= 2 else { continue }
+                    var mutableAlt = altCoords
+                    let altLine = MKPolyline(coordinates: &mutableAlt, count: mutableAlt.count)
+                    altLine.title = "alternative:\(option.id)"
+                    map.addOverlay(altLine, level: .aboveLabels)
+                    hitTestAlternatives.append((option.id, altCoords))
+                    allBoundsCoords.append(contentsOf: altCoords)
+
+                    let delta = option.distanceNm - activeDist
+                    let deltaText = String(format: "%+.1f sm", delta).replacingOccurrences(of: ".", with: ",")
+                    alternativePins.append(RouteAlternativeAnnotation(
+                        coordinate: option.labelCoordinate.clCoordinate,
+                        alternativeID: option.id,
+                        labelText: "\(option.title) · \(deltaText)"
+                    ))
+                }
+            }
+            inactiveAlternativesForHitTest = hitTestAlternatives
+
+            // 2. Aktive Routenlinie nach Wegpunktstatus aufbauen (liegt klar über Alternativen).
             let segments = Self.colouredSegments(
                 routeCoords: routeCoords,
                 routePlan: routePlan,
@@ -405,19 +510,23 @@ struct CompactMapView: UIViewRepresentable {
                 map.addOverlay(trail, level: .aboveLabels)
             }
 
-            // 4. Nur gewählte Häfen markieren.
+            // 4. Häfen, Wattenhochs und schwebende Alternativ-Labels markieren.
             map.addAnnotations(Self.harbourPins(
                 start: start,
                 destination: destination,
                 routePlan: routePlan,
                 waypointResults: waypointResults
             ))
+            if !alternativePins.isEmpty {
+                map.addAnnotations(alternativePins)
+            }
 
-            // 5. Sichtbaren Bereich an die Route anpassen, solange die Karte nicht
-            //    der Position folgt. Während des Törns übernimmt die Standortverfolgung
-            //    die Zentrierung; setVisibleMapRect würde ihr entgegenwirken.
-            if !voyageActive || !hasReliableUserLocation {
-                let polyline = MKPolyline(coordinates: routeCoords, count: routeCoords.count)
+            // 5. Sichtbaren Bereich anpassen, wenn sich die gewählte Route (Start/Stopps/Ziel)
+            //    ändert; beim reinen Umschalten zwischen sichtbaren Alternativen nicht wegzoomen.
+            let endpointKey = "\(start.id)|\(destination.id)|\(alternativeRoutes.map(\.id).joined(separator: ","))"
+            if (!voyageActive || !hasReliableUserLocation) && endpointKey != lastEndpointKey {
+                lastEndpointKey = endpointKey
+                let polyline = MKPolyline(coordinates: allBoundsCoords, count: allBoundsCoords.count)
                 let padding = voyageActive
                     ? UIEdgeInsets(top: 96, left: 34, bottom: 250, right: 34)
                     : UIEdgeInsets(top: 40, left: 28, bottom: 40, right: 28)
@@ -444,15 +553,18 @@ struct CompactMapView: UIViewRepresentable {
             start: HarbourOption,
             destination: HarbourOption
         ) -> [CLLocationCoordinate2D] {
-            // Nur die geordnete Liste der gewählten Stopps verwenden. Zusätzliche
-            // Fahrwasserpunkte aus RouteExpander bestimmen nicht die gezeichnete Linie.
-            // Die Routenführung berechnet den Fahrwasserpfad aus diesen Stopps.
+            if let routePlan {
+                let track = routePlan.trackCoordinates
+                if track.count >= 2, routePlan.legs.contains(where: { ($0.geometry?.count ?? 0) >= 2 }) {
+                    return track
+                }
+            }
             var stops: [CLLocationCoordinate2D] = [
                 CLLocationCoordinate2D(latitude: start.latitude, longitude: start.longitude)
             ]
             if let routePlan {
                 let intermediates = routePlan.waypoints.dropFirst().dropLast().filter {
-                    $0.category != "Fahrwasser"
+                    $0.category != "Fahrwasser" && $0.category != "Wattenhoch"
                 }
                 for wp in intermediates {
                     guard let lat = wp.latitude, let lon = wp.longitude else { continue }
@@ -465,10 +577,6 @@ struct CompactMapView: UIViewRepresentable {
         }
 
         // MARK: - Farbige Abschnitte
-        //
-        // Durchläuft die geglätteten Koordinaten und wechselt die Farbe an jedem
-        // gewählten Wegpunkt. Da Chaikin die Punktzahl pro Durchlauf verdoppelt,
-        // wird jeder Wegpunkt dem nächsten geglätteten Punkt zugeordnet.
 
         private struct Segment {
             var coords: [CLLocationCoordinate2D]
@@ -480,10 +588,24 @@ struct CompactMapView: UIViewRepresentable {
             routePlan: RoutePlan?,
             waypointResults: [WaypointCalculationResult]?
         ) -> [Segment] {
+            let resultsByWPID = Dictionary(
+                uniqueKeysWithValues: (waypointResults ?? []).map { ($0.waypoint.id, $0) }
+            )
+            // Direkt aus den Pricken-Geometrien der RouteLegs einfärben (exakte 1:1-Zuordnung).
+            if let routePlan, routePlan.legs.contains(where: { ($0.geometry?.count ?? 0) >= 2 }) {
+                let legSegments: [Segment] = routePlan.legs.compactMap { leg in
+                    guard let geometry = leg.geometry, geometry.count >= 2 else { return nil }
+                    let status = resultsByWPID[leg.toWaypointID]?.status ?? .go
+                    return Segment(coords: geometry.map(\.clCoordinate), status: status)
+                }
+                if !legSegments.isEmpty {
+                    return legSegments
+                }
+            }
+
             guard let waypointResults, !waypointResults.isEmpty else {
                 return [Segment(coords: routeCoords, status: .go)]
             }
-            // Jeden Wegpunkt dem nächstgelegenen Index in routeCoords zuordnen.
             let wpCoordsWithStatus: [(CLLocationCoordinate2D, WaypointStatus)] =
                 waypointResults.compactMap { wp in
                     guard let lat = wp.waypoint.latitude, let lon = wp.waypoint.longitude
@@ -563,17 +685,19 @@ struct CompactMapView: UIViewRepresentable {
 
             guard let routePlan, routePlan.waypoints.count > 2 else { return pins }
 
-            // 3. Zwischenpunkte und Engstellen entlang der Route
+            // 3. Nur gewählte Zwischenstopps (Hafen) und benannte Wattenhochs anzeigen.
             let intermediates = routePlan.waypoints.dropFirst().dropLast()
             for wp in intermediates {
                 guard let lat = wp.latitude, let lon = wp.longitude else { continue }
+                let isSelectedStop = wp.category == "Hafen"
+                let isBottleneck = wp.category == "Wattenhoch"
+                    || (wp.category != "Hafen" && wp.category != "Fahrwasser" && (wp.chartDepthMeters?.value ?? 10) < 2.5)
+                guard isSelectedStop || isBottleneck else { continue }
+
                 let result = resultsByWPID[wp.id]
                 let wuk = result?.clearanceUnderKeelWuKMeters
                 let depth = result?.availableWaterDepthWTMeters
                 let eta = result?.arrivalTime
-                let isBottleneck = (wp.category == "Fahrwasser" && (wp.chartDepthMeters?.value ?? 10) < 2.5)
-                    || wp.name.localizedCaseInsensitiveContains("watt")
-                    || wp.category == "Wattenhoch"
 
                 var parts: [String] = []
                 if let wuk {
@@ -587,10 +711,11 @@ struct CompactMapView: UIViewRepresentable {
                 }
 
                 let wukBadge: String? = wuk.map { String(format: "%+.1fm", $0) }
+                let readableTitle = SurveyedDepthCatalog.displayName(for: wp.name)
 
                 pins.append(RoutePinAnnotation(
                     coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
-                    title: wp.name,
+                    title: readableTitle,
                     subtitle: parts.isEmpty ? nil : parts.joined(separator: " · "),
                     kind: isBottleneck ? .bottleneck : .stop,
                     status: result?.status ?? .incomplete,
@@ -601,6 +726,75 @@ struct CompactMapView: UIViewRepresentable {
         }
 
         // MARK: - Hilfsfunktionen zum Zeichnen
+
+        private static func screenDistance(
+            from point: CGPoint,
+            to coords: [CLLocationCoordinate2D],
+            on map: MKMapView
+        ) -> CGFloat {
+            guard coords.count >= 2 else { return .greatestFiniteMagnitude }
+            var best = CGFloat.greatestFiniteMagnitude
+            var prev = map.convert(coords[0], toPointTo: map)
+            for coord in coords.dropFirst() {
+                let cur = map.convert(coord, toPointTo: map)
+                let d = pointToSegmentDistance(point, prev, cur)
+                if d < best { best = d }
+                prev = cur
+            }
+            return best
+        }
+
+        private static func pointToSegmentDistance(_ p: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat {
+            let dx = b.x - a.x
+            let dy = b.y - a.y
+            let lenSq = dx * dx + dy * dy
+            guard lenSq > 0 else { return hypot(p.x - a.x, p.y - a.y) }
+            let t = max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq))
+            return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+        }
+
+        private static func alternativePillImage(text: String) -> UIImage {
+            let font = UIFont.systemFont(ofSize: 11, weight: .bold)
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: UIColor(red: 0.12, green: 0.25, blue: 0.48, alpha: 1)
+            ]
+            let textSize = (text as NSString).size(withAttributes: attrs)
+            let pillW = max(textSize.width + 18, 72)
+            let pillH: CGFloat = 24
+            let arrowH: CGFloat = 6
+            let pad: CGFloat = 3
+            let size = CGSize(width: pillW + pad * 2, height: pillH + arrowH + pad * 2)
+            let renderer = UIGraphicsImageRenderer(size: size)
+            return renderer.image { ctx in
+                let cg = ctx.cgContext
+                cg.setShadow(offset: CGSize(width: 0, height: 1.5), blur: 3, color: UIColor.black.withAlphaComponent(0.22).cgColor)
+                let rect = CGRect(x: pad, y: pad, width: pillW, height: pillH)
+                let path = UIBezierPath(roundedRect: rect, cornerRadius: pillH / 2)
+                UIColor.white.withAlphaComponent(0.96).setFill()
+                path.fill()
+                UIColor(red: 0.25, green: 0.45, blue: 0.78, alpha: 0.9).setStroke()
+                path.lineWidth = 1.4
+                path.stroke()
+
+                let arrow = UIBezierPath()
+                arrow.move(to: CGPoint(x: size.width / 2 - 4, y: pad + pillH - 0.5))
+                arrow.addLine(to: CGPoint(x: size.width / 2, y: pad + pillH + arrowH))
+                arrow.addLine(to: CGPoint(x: size.width / 2 + 4, y: pad + pillH - 0.5))
+                arrow.close()
+                UIColor.white.withAlphaComponent(0.96).setFill()
+                arrow.fill()
+
+                cg.setShadow(offset: .zero, blur: 0, color: nil)
+                let textRect = CGRect(
+                    x: pad + (pillW - textSize.width) / 2,
+                    y: pad + (pillH - textSize.height) / 2,
+                    width: textSize.width,
+                    height: textSize.height
+                )
+                (text as NSString).draw(in: textRect, withAttributes: attrs)
+            }
+        }
 
         private static func distSq(
             _ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D
@@ -722,6 +916,20 @@ final class RoutePinAnnotation: NSObject, MKAnnotation {
         self.kind = kind
         self.status = status
         self.wukText = wukText
+    }
+}
+
+// MARK: - Antippbares Alternativrouten-Label (Google-Maps-Stil)
+
+final class RouteAlternativeAnnotation: NSObject, MKAnnotation {
+    let coordinate: CLLocationCoordinate2D
+    let alternativeID: String
+    let labelText: String
+
+    init(coordinate: CLLocationCoordinate2D, alternativeID: String, labelText: String) {
+        self.coordinate = coordinate
+        self.alternativeID = alternativeID
+        self.labelText = labelText
     }
 }
 

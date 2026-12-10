@@ -11,7 +11,7 @@ struct NautiPremiumChatOverlay: View {
     let onAction: (NautiActionDispatch) -> Void
     let onPayloadAction: (NautiChatPayload) -> Void
     let accessState: AIAccessState
-    let onRetryAvailability: () -> Void
+    let refreshAvailability: @MainActor () async -> AIAccessState
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -141,7 +141,7 @@ struct NautiPremiumChatOverlay: View {
                             .foregroundStyle(.secondary)
                     }
                 } else {
-                    Text("Skipper-KI")
+                    Text("Lokale KI")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
@@ -279,7 +279,9 @@ struct NautiPremiumChatOverlay: View {
                     if !accessState.canUseAssistant {
                         NautiAccessNotice(
                             state: accessState,
-                            onRetryAvailability: onRetryAvailability
+                            onRetryAvailability: {
+                                Task { await refreshAvailability() }
+                            }
                         )
                     }
 
@@ -402,7 +404,7 @@ struct NautiPremiumChatOverlay: View {
     private func send() {
         guard viewModel.canSend else { return }
         Task {
-            if let dispatch = await viewModel.sendCurrentDraft(when: accessState) {
+            if let dispatch = await viewModel.sendCurrentDraft(refreshAvailability: refreshAvailability) {
                 onAction(dispatch)
             }
         }

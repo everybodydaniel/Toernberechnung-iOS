@@ -428,7 +428,10 @@ extension ContentView {
 
     @MainActor
     func loadAstronomicalTide(for stationID: String) async {
-        if islandTides[stationID] != nil { return }
+        if let existing = islandTides[stationID] {
+            if stationID == tideStationID { tideReading = existing }
+            return
+        }
         tideLoading = true
         do {
             let reading = try await BSHTideService.shared.fetch(
@@ -455,6 +458,11 @@ extension ContentView {
         guard let station = BSHTideStationCatalog.station(id: stationID) else { return }
         guard station.hasLocalWaterLevelForecast else {
             waterLevelForecasts.removeValue(forKey: stationID)
+            if let comparison = BSHTideStationCatalog.requiredComparisonStation(for: stationID),
+               force || waterLevelForecasts[comparison.id] == nil {
+                await loadWaterLevelForecast(for: comparison.id, force: force)
+                return
+            }
             waterLevelLoading = false
             waterLevelError = nil
             return

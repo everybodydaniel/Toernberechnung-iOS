@@ -39,7 +39,7 @@ struct NautiInlineDashboardHost: View {
     let onAction: (NautiActionDispatch) -> Void
     let onPayloadAction: (NautiChatPayload) -> Void
     let accessState: AIAccessState
-    let onRetryAvailability: () -> Void
+    let refreshAvailability: @MainActor () async -> AIAccessState
 
     var body: some View {
         NautiPremiumChatOverlay(
@@ -50,7 +50,7 @@ struct NautiInlineDashboardHost: View {
             onAction: onAction,
             onPayloadAction: onPayloadAction,
             accessState: accessState,
-            onRetryAvailability: onRetryAvailability
+            refreshAvailability: refreshAvailability
         )
         .foregroundStyle(Color.primary)
         .tint(Color.appPrimary)

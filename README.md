@@ -90,7 +90,7 @@ Die Anwendung folgt einer klar entkoppelten **MVVM-Architektur** mit vier harmon
 | 🔍 | **Passagefenster-Solver** | Automatische Suche nach dem optimalen und sicheren Abfahrtsfenster basierend auf Gezeiten und Wasserstandsvorhersage |
 | 🌊 | **BSH-Gezeitendaten** | Direkter Abruf astronomischer Hoch-/Niedrigwasservorhersagen für alle Inselpegel (Borkum, Juist, Norderney, Baltrum, Langeoog, Spiekeroog, Wangerooge, Emden) |
 | 🌤️ | **Apple WeatherKit** | Echtzeit-Wetter, 48-Stunden-Windprognose, Böenanzeige und 7-Tage-Vorhersage in nautischen Einheiten (Knoten, Bft) |
-| ✨ | **Nauti On-Device** | Lokale Skipper-Assistenz über Apple Foundation Models auf unterstützten iOS-26-Geräten mit Text- und lokaler Spracheingabe – nach dem Sprachmodell-Download ohne Audio-Upload |
+| ✨ | **Nauti On-Device** | Freier lokaler Text-Chat, allgemeine Fragen und nautische Assistenz über Apple Foundation Models auf unterstützten Geräten ab iOS 26 mit aktivierter Apple Intelligence; lokale Spracheingabe ohne Audio-Upload |
 | 🚦 | **Go / Warning / No-Go** | Transparente Gesamteinschätzung aus Gezeitentiefe, Seegang und Wetterbedingungen zu einer klaren Passage-Empfehlung |
 | 🧭 | **Mehrstrecken-Routing** | Routenplanung mit flexiblen Zwischenstopps und automatischer Etappenberechnung über den Wattenmeer-Katalog |
 | 📱 | **Responsive iPad-Layout** | Adaptive Oberfläche mit schwebender Tab-Leiste, Mehrspalten-Controls und optimierten Popovers für iPad und iPhone |
@@ -164,8 +164,8 @@ graph TD
 | **Views** | SwiftUI-Oberfläche mit 4 Tabs (Karte, Wetter/Gezeiten, Crewspace, Logbuch), schwebender TabBar, iPad-Layout und Liquid-Glass-Design |
 | **ViewModel** | `RoutePlannerViewModel`, `NautiChatViewModel` – zentraler Zustand, Berechnungssteuerung und Datenorchestrierung |
 | **Engine** | `PassageWindowSolver`, `RuleOfTwelfths`, `WaypointDepthSolver`, `NauticalRouter` – mathematische Tidenberechnung, Wegpunkttiefen und Routenexpansion |
-| **Services** | Clients für BSH-Gezeiten, BSH-Wasserstandsprognosen, Apple WeatherKit, Wattsegler-Lotungen sowie Sprach- und KI-Inferenz |
-| **Resources** | Kuratierter Wattenmeer-Katalog (`wadden_sea_catalog.json`), Schutzzonen-GeoJSON (`nordsbefv.geojson`) und nautische Kartenressourcen |
+| **Services** | Clients für BSH-Gezeiten, BSH-Wasserstandsprognosen, BrightSky/DWD & Apple WeatherKit sowie Sprach- und KI-Inferenz |
+| **Resources** | Kuratierter Wattenmeer-Katalog (`wadden_sea_catalog.json`), Pricken-Fahrwassernetz (`east_frisia_fairways.json`), amtliche WSV-Peilpläne (GeoNutzV), Schutzzonen-GeoJSON (`nordsbefv.geojson`) und nautische Kartenressourcen |
 
 ---
 

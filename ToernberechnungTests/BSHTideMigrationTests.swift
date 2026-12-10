@@ -48,26 +48,42 @@ final class BSHTideMigrationTests: XCTestCase {
         XCTAssertEqual(BSHTideStationCatalog.nearestComparisonStation(for: "784P")?.id, "781P")
     }
 
-    func testCurrentWattseglerSoundingsCoverTheSelectableIslandCorridors() throws {
+    func testOfficialWSVPeilplanSoundingsCoverTheSelectableIslandCorridors() throws {
         let expectedDepths: [String: Double] = [
-            "borkum_east": 1.70,
-            "memmert_w": 2.60,
-            "juist_s": 1.90,
-            "norderney_sw": 2.30,
-            "watt_norden": 1.90,
-            "baltrum_s": 1.60,
-            "watt_nesskana": 1.60,
-            "watt_bensersiel": 1.80,
-            "watt_neuharling": 2.10,
-            "wangerooge_s": 2.00
+            "borkum_east": -1.40,
+            "emshoern_osterems": 4.40,
+            "memmert_w": -0.80,
+            "juist_s": -0.90,
+            "norderney_sw": 0.20,
+            "watt_norden": -0.90,
+            "baltrum_s": -0.40,
+            "watt_dornum": -1.50,
+            "langeoog_s": -0.50,
+            "watt_bensersiel": -1.30,
+            "spiekeroog_s": -0.80,
+            "watt_neuharling": -1.10,
+            "watt_harlesiel": -0.20,
+            "wangerooge_s": 0.60,
+            "watt_wangerooge": -1.00
         ]
 
         for (identifier, depth) in expectedDepths {
             let record = try XCTUnwrap(SurveyedDepthCatalog.record(for: identifier), identifier)
-            XCTAssertEqual(record.calculationMode, .lottiefe, identifier)
+            XCTAssertEqual(record.calculationMode, .meanHighWater, identifier)
             XCTAssertEqual(record.depthMeters, depth, accuracy: 1e-9, identifier)
-            XCTAssertEqual(record.sourceName, "Wattsegler", identifier)
+            XCTAssertEqual(record.licenseName, "GeoNutzV", identifier)
+            XCTAssertEqual(record.datumLabel, "SKN/LAT", identifier)
+            XCTAssertFalse(record.planNumber.isEmpty, identifier)
+            XCTAssertTrue(record.sourceName.hasPrefix("WSV-Peilplan"), identifier)
+            XCTAssertTrue(record.sourceURL?.hasPrefix("https://bscw.bund.de/") == true, identifier)
         }
+
+        XCTAssertTrue(SurveyedDepthCatalog.records.allSatisfy {
+            $0.sourceName.hasPrefix("WSV-Peilplan")
+                && $0.licenseName == "GeoNutzV"
+                && $0.calculationMode == .meanHighWater
+                && ($0.sourceURL?.hasPrefix("https://bscw.bund.de/") == true)
+        })
 
         XCTAssertEqual(
             Set(HarbourOption.options.map(\.tideStationID)).subtracting(BSHTideStationCatalog.stations.map(\.id)),

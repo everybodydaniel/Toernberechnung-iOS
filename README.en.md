@@ -90,7 +90,7 @@ The application follows a cleanly decoupled **MVVM architecture** organized into
 | 🔍 | **Passage Window Solver** | Automatic search for the optimal safe departure window based on tidal and water level predictions |
 | 🌊 | **BSH Tidal Data** | Direct retrieval of astronomical high/low water predictions for all island gauges (Borkum, Juist, Norderney, Baltrum, Langeoog, Spiekeroog, Wangerooge, Emden) |
 | 🌤️ | **Apple WeatherKit** | Real-time weather, 48-hour wind forecasts, gust indicators, and 7-day outlook in nautical units (knots, Beaufort) |
-| ✨ | **Nauti On-Device** | Local skipper assistant powered by Apple Foundation Models on supported iOS 26 devices with text and local speech input — no audio upload; initial speech model download may require internet |
+| ✨ | **Nauti On-Device** | Free-form local text chat, general questions, and nautical assistance powered by Apple Foundation Models on supported devices running iOS 26 or later with Apple Intelligence enabled; local speech input without audio upload |
 | 🚦 | **Go / Warning / No-Go** | Clear composite recommendation combining depth over seabed, sea state, and weather conditions |
 | 🧭 | **Multi-Leg Routing** | Route planning with flexible intermediate stops and automatic leg calculation via the Wadden Sea catalog |
 | 📱 | **Responsive iPad Layout** | Adaptive interface with floating tab bar, wide multi-column controls, and optimized popovers for iPad and iPhone |
@@ -164,8 +164,8 @@ graph TD
 | **Views** | SwiftUI interface with 4 tabs (Map, Weather/Tides, Crewspace, Logbook), floating tab bar, iPad layout, and Liquid Glass design |
 | **ViewModel** | `RoutePlannerViewModel`, `NautiChatViewModel` – central state, calculation management, and service orchestration |
 | **Engine** | `PassageWindowSolver`, `RuleOfTwelfths`, `WaypointDepthSolver`, `NauticalRouter` – tidal calculations, waypoint depths, and route expansion |
-| **Services** | Clients for BSH tides, BSH water level forecasts, Apple WeatherKit, Wattsegler depth soundings, and speech/AI inference |
-| **Resources** | Curated Wadden Sea catalog (`wadden_sea_catalog.json`), protected zone GeoJSON (`nordsbefv.geojson`), and nautical chart resources |
+| **Services** | Clients for BSH tides, BSH water level forecasts, BrightSky/DWD & Apple WeatherKit, and speech/AI inference |
+| **Resources** | Curated Wadden Sea catalog (`wadden_sea_catalog.json`), buoy/Pricken fairway graph (`east_frisia_fairways.json`), official WSV sounding charts (GeoNutzV), protected zone GeoJSON (`nordsbefv.geojson`), and nautical chart resources |
 
 ---
 

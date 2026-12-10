@@ -1,179 +1,231 @@
 import Foundation
 
-/// Dokumentierte hydrographische Lotungen und Vermessungen.
-/// Jeder Eintrag enthält Tiefenbezug, Datum der Lotung und Quelle.
+/// Dokumentierte amtliche Tiefenangabe aus einem Peilplan der
+/// Wasserstraßen- und Schifffahrtsverwaltung des Bundes (WSV, GeoNutzV).
+/// Alle Tiefenwerte liegen nativ im Bezugssystem SKN/LAT vor
+/// (positiv = Tiefe unter SKN, negativ = Trockenfallhöhe über SKN).
 struct SurveyedDepthRecord: Equatable, Sendable {
     let identifier: String
     let name: String
+    /// Maßgebliche Mindesttiefe im Fahrwasser bzw. auf dem Wattenhoch in Metern bezogen auf SKN/LAT.
     let depthMeters: Double
     let calculationMode: WaypointCalculationMode
     let surveyedAt: Date
+    let planNumber: String
+    let authorityName: String
+    let licenseName: String
+    let datumLabel: String
     let sourceName: String
     let sourceURL: String?
     let sectionName: String
     let notes: String?
+
+    var directURL: URL? {
+        sourceURL.flatMap(URL.init(string:))
+    }
+
+    var formattedSurveyMonthYear: String {
+        let formatter = DateFormatter()
+        formatter.locale = AppDateFormatters.germanLocale
+        formatter.timeZone = AppDateFormatters.berlinTimeZone
+        formatter.dateFormat = "MM/yyyy"
+        return formatter.string(from: surveyedAt)
+    }
+
+    /// Kompakter Quellenvermerk gemäß § 3 GeoNutzV.
+    var attributionSummary: String {
+        "WSV-Peilplan \(planNumber) (\(authorityName), Stand \(formattedSurveyMonthYear), \(datumLabel), \(licenseName))"
+    }
 }
 
 enum SurveyedDepthCatalog {
 
-    private static let august2026: Date = {
+    // MARK: - Amtliche Übersichts- & Lizenzlinks (GeoNutzV)
+
+    static let wsvPlantabelleOverviewURL = URL(
+        string: "https://bscw.bund.de/pub/bscw.cgi/d87422538/plantabelle_gesamt_emden.pdf"
+    )!
+    static let wsvWilhelmshavenOverviewURL = URL(
+        string: "https://bscw.bund.de/pub/bscw.cgi/166657522"
+    )!
+    static let geoNutzVURL = URL(
+        string: "https://www.gesetze-im-internet.de/geonutzv/GeoNutzV.pdf"
+    )!
+
+    /// Quellenvermerk und Veränderungshinweis gemäß § 3 GeoNutzV.
+    static let geoNutzVAttributionNotice =
+        "© Wasserstraßen- und Schifffahrtsverwaltung des Bundes (WSV) – WSA Ems-Nordsee & WSA Weser-Jade-Nordsee "
+        + "(GeoNutzV). Daten verändert: Maßgebliche Mindesttiefen (SKN/LAT) aus amtlichen Peilplänen abgeleitet."
+
+    private static let emsAuthority = "WSA Ems-Nordsee"
+    private static let whvAuthority = "WSA Weser-Jade-Nordsee"
+    private static let licenseGeoNutzV = "GeoNutzV"
+    private static let datumSKNLAT = "SKN/LAT"
+
+    private static func makeDate(_ year: Int, _ month: Int, _ day: Int) -> Date {
         var components = DateComponents()
-        components.year = 2026
-        components.month = 8
-        components.day = 15
+        components.year = year
+        components.month = month
+        components.day = day
         return AppDateFormatters.berlinCalendar.date(from: components) ?? Date(timeIntervalSince1970: 1_786_752_000)
-    }()
+    }
 
-    private static let july2026: Date = {
-        var components = DateComponents()
-        components.year = 2026
-        components.month = 7
-        components.day = 1
-        return AppDateFormatters.berlinCalendar.date(from: components) ?? august2026
-    }()
+    private static func wsvRecord(
+        id: String,
+        name: String,
+        sknDepth: Double,
+        date: (Int, Int, Int),
+        planNumber: String,
+        authority: String,
+        url: String,
+        section: String
+    ) -> SurveyedDepthRecord {
+        let surveyedAt = makeDate(date.0, date.1, date.2)
+        let depthStr = String(format: "%+.2f", sknDepth).replacingOccurrences(of: ".", with: ",")
+        let monthStr = String(format: "%02d/%04d", date.1, date.0)
+        return SurveyedDepthRecord(
+            identifier: id,
+            name: name,
+            depthMeters: sknDepth,
+            calculationMode: .meanHighWater,
+            surveyedAt: surveyedAt,
+            planNumber: planNumber,
+            authorityName: authority,
+            licenseName: licenseGeoNutzV,
+            datumLabel: datumSKNLAT,
+            sourceName: "WSV-Peilplan \(planNumber) (\(authority))",
+            sourceURL: url,
+            sectionName: section,
+            notes: "\(depthStr) m SKN/LAT · Plan \(planNumber) (\(authority), Stand \(monthStr), GeoNutzV)"
+        )
+    }
 
-    private static let january2021: Date = {
-        var components = DateComponents()
-        components.year = 2021
-        components.month = 1
-        components.day = 1
-        return AppDateFormatters.berlinCalendar.date(from: components) ?? august2026
-    }()
+    // MARK: - Verifizierte amtliche WSV-Peilpläne 2025/2026 (SKN/LAT, GeoNutzV)
 
-    /// Dokumentierte Wattsegler-Lotungen (Stand: August 2026).
+    private static let urlBorkum =
+        "https://bscw.bund.de/pub/bscw.cgi/d340458061/25-229_2025-460-1_Hornsbalje_mit%20Borkumer%20Wattfahrwasser_Tn.F10a%20-%20O15_F16%20_%20ref.pdf"
+    private static let urlOsterems =
+        "https://bscw.bund.de/pub/bscw.cgi/d360277235/25-379_425-a-2_Osterems_Tn.%20O42%20-%2038_O54.pdf"
+    private static let urlMemmert =
+        "https://bscw.bund.de/pub/bscw.cgi/d465140011/26-435_2026-432-1_Karte55_Memmert%20Fahrwasser_TnM20a-M22a.pdf"
+    private static let urlJuist =
+        "https://bscw.bund.de/pub/bscw.cgi/d465140004/26-436_2026-433-1_Karte56_Juister%20u.%20Nordlandfahrwasser.pdf"
+    private static let urlJuisterOst =
+        "https://bscw.bund.de/pub/bscw.cgi/d398372299/26-106_2026-434-c-1_Memmertfahrwasser%20Ostaufgang_Tn.%20M22a-B5_M34.pdf"
+    private static let urlNorderney =
+        "https://bscw.bund.de/pub/bscw.cgi/d334771170/25-212_2025-445-1_Karte58_Riffgat.pdf"
+    private static let urlBaltrumBalje =
+        "https://bscw.bund.de/pub/bscw.cgi/d409568947/26-164_2026-447-c-1_Baltrumer%20Balje%20Tn.%20D19_B2%20-%20D16.pdf"
+    private static let urlBaltrumWFW =
+        "https://bscw.bund.de/pub/bscw.cgi/d415514024/26-208_2026-447-d-1_%20Baltrumer%20Wattfahrwasser%20_REF.pdf"
+    private static let urlLangeoogZufahrt =
+        "https://bscw.bund.de/pub/bscw.cgi/d415513977/26-211_2026-450-1%20Karte%2060-%20Zufahrten%20Langeoog.pdf"
+    private static let urlLangeoogWFW =
+        "https://bscw.bund.de/pub/bscw.cgi/d338794656/25-238_2025-452-1_Karte%2061_Zufahrt_Langeoog_REF.pdf"
+    private static let urlSpiekeroog =
+        "https://bscw.bund.de/pub/bscw.cgi/d469502407/26-466_2026-456-1%20Karte%2062%20%20Zufahrten%20Spiekeroog.pdf"
+    private static let urlAlteHarle =
+        "https://bscw.bund.de/pub/bscw.cgi/d451093302/151_Alte%20Harle_17.08.26_clean.pdf"
+    private static let urlWangerooge =
+        "https://bscw.bund.de/pub/bscw.cgi/d451093241/150_Zufahrt%20Wangerooge%20Westanleger_17.08.26_clean.pdf"
+    private static let urlMinseneroog =
+        "https://bscw.bund.de/pub/bscw.cgi/d451093345/152_Minsenerooger%20Wattfahrwasser_17.08.26_clean.pdf"
+
     static let records: [SurveyedDepthRecord] = [
-        SurveyedDepthRecord(
-            identifier: "borkum_east", name: "Borkumer Wattfahrwasser", depthMeters: 1.70,
-            calculationMode: .lottiefe, surveyedAt: august2026, sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html", sectionName: "Borkumer Wattfahrwasser",
-            notes: "1,70 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "borkum_east", name: "Borkumer Wattfahrwasser", sknDepth: -1.40,
+            date: (2025, 6, 11), planNumber: "25-229", authority: emsAuthority,
+            url: urlBorkum, section: "Borkumer Wattfahrwasser"
         ),
-        SurveyedDepthRecord(
-            identifier: "memmert_w", name: "Memmert Wattfahrwasser", depthMeters: 2.60,
-            calculationMode: .lottiefe, surveyedAt: august2026, sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html", sectionName: "Memmert Wattfahrwasser",
-            notes: "2,60 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "emshoern_osterems", name: "Osterems (Emshörnrinne)", sknDepth: 4.40,
+            date: (2025, 9, 8), planNumber: "25-379", authority: emsAuthority,
+            url: urlOsterems, section: "Osterems (Emshörnrinne)"
         ),
-        SurveyedDepthRecord(
-            identifier: "juist_s", name: "Juist-Zufahrt", depthMeters: 1.90,
-            calculationMode: .lottiefe, surveyedAt: august2026, sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html", sectionName: "Juist-Zufahrt",
-            notes: "1,90 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "memmert_w", name: "Memmert Wattfahrwasser", sknDepth: -0.80,
+            date: (2026, 7, 10), planNumber: "26-435", authority: emsAuthority,
+            url: urlMemmert, section: "Memmert Wattfahrwasser"
         ),
-        SurveyedDepthRecord(
-            identifier: "juist_approach",
-            name: "Juist-Zufahrt",
-            depthMeters: 1.90,
-            calculationMode: .lottiefe,
-            surveyedAt: august2026,
-            sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html",
-            sectionName: "Juister Wattfahrwasser / Zufahrt Juist",
-            notes: "1,90 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "juist_s", name: "Juist-Zufahrt", sknDepth: -0.90,
+            date: (2026, 7, 10), planNumber: "26-436", authority: emsAuthority,
+            url: urlJuist, section: "Juister Fahrwasser / Zufahrt Juist"
         ),
-        SurveyedDepthRecord(
-            identifier: "norderney_sw", name: "Juister Wattfahrwasser", depthMeters: 2.30,
-            calculationMode: .lottiefe, surveyedAt: august2026, sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html", sectionName: "Juister Wattfahrwasser",
-            notes: "2,30 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "juist_approach", name: "Juist-Zufahrt", sknDepth: -0.90,
+            date: (2026, 7, 10), planNumber: "26-436", authority: emsAuthority,
+            url: urlJuist, section: "Juister Fahrwasser / Zufahrt Juist"
         ),
-        SurveyedDepthRecord(
-            identifier: "watt_norden",
-            name: "Norderneyer Wattfahrwasser",
-            depthMeters: 1.90,
-            calculationMode: .lottiefe,
-            surveyedAt: august2026,
-            sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html",
-            sectionName: "Norderneyer Wattfahrwasser",
-            notes: "1,90 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "norderney_sw", name: "Juister Wattfahrwasser (Ostaufgang)", sknDepth: 0.20,
+            date: (2026, 3, 19), planNumber: "26-106", authority: emsAuthority,
+            url: urlJuisterOst, section: "Memmertfahrwasser Ostaufgang"
         ),
-        SurveyedDepthRecord(
-            identifier: "baltrum_s", name: "Baltrumer Wattfahrwasser", depthMeters: 1.60,
-            calculationMode: .lottiefe, surveyedAt: august2026, sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html", sectionName: "Baltrumer Wattfahrwasser",
-            notes: "1,60 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "watt_norden", name: "Norderneyer Wattfahrwasser", sknDepth: -0.90,
+            date: (2025, 5, 14), planNumber: "25-212", authority: emsAuthority,
+            url: urlNorderney, section: "Norderneyer Wattfahrwasser"
         ),
-        SurveyedDepthRecord(
-            identifier: "watt_nesskana", name: "Baltrumer Wattfahrwasser", depthMeters: 1.60,
-            calculationMode: .lottiefe, surveyedAt: august2026, sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html", sectionName: "Baltrumer Wattfahrwasser",
-            notes: "1,60 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "Norderney_Wattenhoch", name: "Norderneyer Wattenhoch", sknDepth: -0.90,
+            date: (2025, 5, 14), planNumber: "25-212", authority: emsAuthority,
+            url: urlNorderney, section: "Norderneyer Wattfahrwasser"
         ),
-        SurveyedDepthRecord(
-            identifier: "watt_dornum",
-            name: "Baltrumer Wattfahrwasser",
-            depthMeters: 1.60,
-            calculationMode: .lottiefe,
-            surveyedAt: august2026,
-            sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html",
-            sectionName: "Baltrumer Wattfahrwasser",
-            notes: "1,60 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "baltrum_s", name: "Baltrum-Zufahrt", sknDepth: -0.40,
+            date: (2026, 4, 21), planNumber: "26-164", authority: emsAuthority,
+            url: urlBaltrumBalje, section: "Baltrumer Balje"
         ),
-        SurveyedDepthRecord(
-            identifier: "watt_bensersiel", name: "Langeooger Wattfahrwasser", depthMeters: 1.80,
-            calculationMode: .lottiefe, surveyedAt: august2026, sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html", sectionName: "Langeooger Wattfahrwasser",
-            notes: "1,80 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "watt_dornum", name: "Baltrumer Wattfahrwasser", sknDepth: -1.50,
+            date: (2026, 4, 29), planNumber: "26-208", authority: emsAuthority,
+            url: urlBaltrumWFW, section: "Baltrumer Wattfahrwasser"
         ),
-        SurveyedDepthRecord(
-            identifier: "langeoog_s", name: "Langeoog-Zufahrt", depthMeters: 1.80,
-            calculationMode: .lottiefe, surveyedAt: august2026, sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html", sectionName: "Langeooger Wattfahrwasser",
-            notes: "1,80 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "watt_nesskana", name: "Baltrumer Wattfahrwasser", sknDepth: -1.50,
+            date: (2026, 4, 29), planNumber: "26-208", authority: emsAuthority,
+            url: urlBaltrumWFW, section: "Baltrumer Wattfahrwasser"
         ),
-        SurveyedDepthRecord(
-            identifier: "watt_neuharling", name: "Spiekerooger Wattfahrwasser", depthMeters: 2.10,
-            calculationMode: .lottiefe, surveyedAt: august2026, sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html", sectionName: "Spiekerooger Wattfahrwasser",
-            notes: "2,10 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "Baltrum_Wattenhoch", name: "Baltrumer Wattenhoch", sknDepth: -1.50,
+            date: (2026, 4, 29), planNumber: "26-208", authority: emsAuthority,
+            url: urlBaltrumWFW, section: "Baltrumer Wattfahrwasser"
         ),
-        SurveyedDepthRecord(
-            identifier: "spiekeroog_s", name: "Spiekeroog-Zufahrt", depthMeters: 1.60,
-            calculationMode: .lottiefe, surveyedAt: august2026, sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html", sectionName: "Spiekerooger Wattfahrwasser",
-            notes: "1,60 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "langeoog_s", name: "Langeoog-Zufahrt", sknDepth: -0.50,
+            date: (2026, 4, 29), planNumber: "26-211", authority: emsAuthority,
+            url: urlLangeoogZufahrt, section: "Zufahrten Langeoog"
         ),
-        SurveyedDepthRecord(
-            identifier: "watt_harlesiel", name: "Harlesieler Wattfahrwasser (Alte Harle)", depthMeters: 2.00,
-            calculationMode: .lottiefe, surveyedAt: july2026, sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html", sectionName: "Harlesieler Wattfahrwasser",
-            notes: "2,00 m bei MHW (Stand 07/2026)"
+        wsvRecord(
+            id: "watt_bensersiel", name: "Langeooger Wattfahrwasser", sknDepth: -1.30,
+            date: (2025, 6, 4), planNumber: "25-238", authority: emsAuthority,
+            url: urlLangeoogWFW, section: "Langeooger Wattfahrwasser (Prickenweg)"
         ),
-        SurveyedDepthRecord(
-            identifier: "wangerooge_s", name: "Alte Harle Wattfahrwasser", depthMeters: 2.00,
-            calculationMode: .lottiefe, surveyedAt: july2026, sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html", sectionName: "Alte Harle Wattfahrwasser (Muschelbalje)",
-            notes: "2,00 m bei MHW (Stand 07/2026)"
+        wsvRecord(
+            id: "spiekeroog_s", name: "Spiekeroog-Zufahrt", sknDepth: -0.80,
+            date: (2026, 8, 29), planNumber: "26-466", authority: emsAuthority,
+            url: urlSpiekeroog, section: "Zufahrten Spiekeroog"
         ),
-        SurveyedDepthRecord(
-            identifier: "watt_wangerooge", name: "Minsener Oog Wattfahrwasser", depthMeters: 2.10,
-            calculationMode: .lottiefe, surveyedAt: july2026, sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html", sectionName: "Minsener Oog Wattfahrwasser",
-            notes: "2,10 m bei MHW (Stand 07/2026)"
+        wsvRecord(
+            id: "watt_neuharling", name: "Spiekerooger Wattfahrwasser", sknDepth: -1.10,
+            date: (2026, 8, 25), planNumber: "26-466", authority: emsAuthority,
+            url: urlSpiekeroog, section: "Spiekerooger Wattfahrwasser (Schillbalje)"
         ),
-        SurveyedDepthRecord(
-            identifier: "Norderney_Wattenhoch",
-            name: "Norderneyer Wattenhoch",
-            depthMeters: 1.90,
-            calculationMode: .lottiefe,
-            surveyedAt: august2026,
-            sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html",
-            sectionName: "Norderneyer Wattfahrwasser",
-            notes: "1,90 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "watt_harlesiel", name: "Alte Harle Wattfahrwasser", sknDepth: -0.20,
+            date: (2026, 8, 17), planNumber: "151", authority: whvAuthority,
+            url: urlAlteHarle, section: "Alte Harle Wattfahrwasser"
         ),
-        SurveyedDepthRecord(
-            identifier: "Baltrum_Wattenhoch",
-            name: "Baltrumer Wattenhoch",
-            depthMeters: 1.60,
-            calculationMode: .lottiefe,
-            surveyedAt: august2026,
-            sourceName: "Wattsegler",
-            sourceURL: "https://www.wattsegler.de/lotungen.html",
-            sectionName: "Baltrumer Wattfahrwasser",
-            notes: "1,60 m bei MHW (Stand 08/2026)"
+        wsvRecord(
+            id: "wangerooge_s", name: "Zufahrt Wangerooge Westanleger", sknDepth: 0.60,
+            date: (2026, 8, 17), planNumber: "150", authority: whvAuthority,
+            url: urlWangerooge, section: "Zufahrt Wangerooge Westanleger"
+        ),
+        wsvRecord(
+            id: "watt_wangerooge", name: "Minsenerooger Wattfahrwasser", sknDepth: -1.00,
+            date: (2026, 8, 17), planNumber: "152", authority: whvAuthority,
+            url: urlMinseneroog, section: "Minsenerooger Wattfahrwasser"
         )
     ]
 
@@ -203,53 +255,30 @@ enum SurveyedDepthCatalog {
         }.joined(separator: " ")
     }
 
-    /// Ordnet einem Wegpunkt eine dokumentierte Lotung zu, wenn ein passender Eintrag vorliegt.
-    /// Ohne dokumentierte Lotung bleibt `surveyedAt == nil`; `.unverifiedDepth` weist
-    /// auf die erforderliche Prüfung durch den Skipper hin.
+    /// Ordnet einem Wegpunkt die amtliche WSV-Peilplan-SKN-Tiefe zu, sofern ein Eintrag vorliegt.
+    /// Alle WSV-Peilpläne werden nativ im `.meanHighWater`-Modus (SKN/LAT) angewendet.
     static func applying(to waypoint: RouteWaypoint, harbourID: String? = nil) -> RouteWaypoint {
         let key = harbourID ?? waypoint.name
         guard let record = record(for: key) else {
             return waypoint
         }
 
-        // Tiefe Fahrwasserrinnen, z. B. die Emsrinne bei borkum_east mit 4,0 m LAT,
-        // dürfen nicht durch flache Wattlotungen ersetzt werden, die nur für den
-        // trockenfallenden Abzweig über das Wattenhoch gelten.
-        if (waypoint.chartDepthMeters?.value ?? 0) >= 3.0 && record.calculationMode == .lottiefe {
+        // Tiefe Fahrwasserrinnen (>= 3,0 m SKN) dürfen nicht versehentlich durch flache
+        // Wattenhoch-Satteltiefen ersetzt werden, wenn ein fremder Schlüssel geprüft wird.
+        if (waypoint.chartDepthMeters?.value ?? 0) >= 3.0 && record.depthMeters < 0 {
             return waypoint
         }
 
         var updated = waypoint
-        let mhw = waypoint.meanHighWaterMeters?.value ?? 3.0
-        if record.calculationMode == .lottiefe {
-            updated.calculationMode = .lottiefe
-            updated.lottiefeMeters = SourcedValue(
-                value: record.depthMeters,
-                source: .catalog,
-                sourceNotes: "\(record.sourceName) (\(record.sectionName))",
-                surveyedAt: record.surveyedAt,
-                sourceURL: record.sourceURL
-            )
-            // Auch die Kartentiefe relativ zu LAT erhalten, damit LAT-Berechnung und Lottiefe-Reduktion funktionieren.
-            if updated.chartDepthMeters == nil {
-                updated.chartDepthMeters = SourcedValue(
-                    value: record.depthMeters - mhw,
-                    source: .catalog,
-                    sourceNotes: "\(record.sourceName) (aus MHW abgeleitet)",
-                    surveyedAt: record.surveyedAt,
-                    sourceURL: record.sourceURL
-                )
-            }
-        } else {
-            updated.calculationMode = .meanHighWater
-            updated.chartDepthMeters = SourcedValue(
-                value: record.depthMeters,
-                source: .catalog,
-                sourceNotes: "\(record.sourceName) (\(record.sectionName))",
-                surveyedAt: record.surveyedAt,
-                sourceURL: record.sourceURL
-            )
-        }
+        updated.calculationMode = .meanHighWater
+        updated.lottiefeMeters = nil
+        updated.chartDepthMeters = SourcedValue(
+            value: record.depthMeters,
+            source: .catalog,
+            sourceNotes: record.attributionSummary,
+            surveyedAt: record.surveyedAt,
+            sourceURL: record.sourceURL
+        )
         if let notes = record.notes {
             updated.notes = updated.notes.isEmpty ? notes : "\(updated.notes); \(notes)"
         }

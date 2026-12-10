@@ -103,6 +103,7 @@ struct ContentView: View {
     @State var activityShareItem: ActivityShareItem?
     @State var selectedLogbookRecord: CalculationRecord?
     @State var logbookExportInProgress = false
+    @State var logbookExportError: String?
     @State var logbookDeleteError: String?
     @State var weatherLoading = false
     @State var weatherReport: MarineWeatherReport?

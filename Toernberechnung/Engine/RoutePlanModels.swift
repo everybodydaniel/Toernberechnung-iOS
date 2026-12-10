@@ -1,4 +1,25 @@
 import Foundation
+import CoreLocation
+
+/// Kodierbare Koordinate für Polylinien in Routenabschnitten.
+struct RouteCoordinate: Codable, Equatable, Hashable, Sendable {
+    var latitude: Double
+    var longitude: Double
+
+    var clCoordinate: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    }
+
+    init(latitude: Double, longitude: Double) {
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+
+    init(_ coordinate: CLLocationCoordinate2D) {
+        self.latitude = coordinate.latitude
+        self.longitude = coordinate.longitude
+    }
+}
 
 // MARK: - Bootseinstellungen
 
@@ -119,6 +140,36 @@ struct RouteLeg: Identifiable, Codable, Equatable {
     var speedThroughWaterKnots: Double
     /// Gezeitenströmung in Knoten. Positiv = mitlaufend, negativ = gegenlaufend.
     var tidalCurrentKnots: Double
+    /// Exakte Pricken-/Tonnen-Polylinie dieses Abschnitts (Einheitliche Datenquelle für Karte & Navigation).
+    var geometry: [RouteCoordinate]? = nil
+    /// Revierrealistische maximale Gezeitenströmung dieses Abschnitts in Knoten.
+    var maxTidalCurrentKnots: Double? = nil
+    /// Typische Flutstromrichtung dieses Abschnitts in Grad rechtweisend (z. B. 135° auf der Ems).
+    var floodDirectionDegrees: Double? = nil
+
+    init(
+        id: UUID,
+        fromWaypointID: UUID,
+        toWaypointID: UUID,
+        distanceNm: Double,
+        courseDegrees: Double?,
+        speedThroughWaterKnots: Double,
+        tidalCurrentKnots: Double,
+        geometry: [RouteCoordinate]? = nil,
+        maxTidalCurrentKnots: Double? = nil,
+        floodDirectionDegrees: Double? = nil
+    ) {
+        self.id = id
+        self.fromWaypointID = fromWaypointID
+        self.toWaypointID = toWaypointID
+        self.distanceNm = distanceNm
+        self.courseDegrees = courseDegrees
+        self.speedThroughWaterKnots = speedThroughWaterKnots
+        self.tidalCurrentKnots = tidalCurrentKnots
+        self.geometry = geometry
+        self.maxTidalCurrentKnots = maxTidalCurrentKnots
+        self.floodDirectionDegrees = floodDirectionDegrees
+    }
 }
 
 // MARK: - Routenplan
@@ -141,6 +192,43 @@ struct RoutePlan: Identifiable, Codable, Equatable {
     var bshWaterLevelCorrectionMeters: Double?
     /// Bezeichnung des Gezeitenzustands (z. B. "Springtide", "Mitteltide", "Nipptide").
     var tidalStateLabel: String
+
+    /// Vollständige, zusammenhängende Pricken-/Tonnen-Spur über alle Abschnitte der Route.
+    /// Fällt auf die Wegpunkt-Koordinaten zurück, wenn keine detaillierte Abschnittsgeometrie vorliegt.
+    var trackCoordinates: [CLLocationCoordinate2D] {
+        let wpByID = Dictionary(uniqueKeysWithValues: waypoints.map { ($0.id, $0) })
+        var result: [CLLocationCoordinate2D] = []
+        for leg in legs {
+            let segmentCoords: [CLLocationCoordinate2D]
+            if let geometry = leg.geometry, geometry.count >= 2 {
+                segmentCoords = geometry.map(\.clCoordinate)
+            } else if let from = wpByID[leg.fromWaypointID],
+                      let to = wpByID[leg.toWaypointID],
+                      let fLat = from.latitude, let fLon = from.longitude,
+                      let tLat = to.latitude, let tLon = to.longitude {
+                segmentCoords = [
+                    CLLocationCoordinate2D(latitude: fLat, longitude: fLon),
+                    CLLocationCoordinate2D(latitude: tLat, longitude: tLon)
+                ]
+            } else {
+                continue
+            }
+
+            if result.isEmpty {
+                result.append(contentsOf: segmentCoords)
+            } else if let last = result.last, let first = segmentCoords.first,
+                      abs(last.latitude - first.latitude) < 1e-6 && abs(last.longitude - first.longitude) < 1e-6 {
+                result.append(contentsOf: segmentCoords.dropFirst())
+            } else {
+                result.append(contentsOf: segmentCoords)
+            }
+        }
+        if !result.isEmpty { return result }
+        return waypoints.compactMap { wp in
+            guard let lat = wp.latitude, let lon = wp.longitude else { return nil }
+            return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        }
+    }
 }
 
 // MARK: - Berechnungsergebnisse
@@ -207,6 +295,8 @@ struct WaypointCalculationResult: Identifiable, Equatable {
     var baseWaterAtTideMeters: Double?
     /// Excel `L47`.
     var bshWaterLevelCorrectionMeters: Double
+    /// Tatsächlicher BSH-Windstau (Prognose − astronomische Tide) in Metern, falls in der BSH-Prognose enthalten.
+    var forecastSurgeMeters: Double? = nil
     var waterLevelCorrectionQuality: WaterLevelCorrectionQuality
     /// Herkunft der Wasserstandskorrektur, angezeigt neben `L47`.
     var waterLevelCorrectionDetail: String?
@@ -253,6 +343,17 @@ enum CombinedRouteStatus: String, Equatable {
         if tidal == .incomplete { return .incomplete }
         return .go
     }
+}
+
+/// Wählbare Routenvariante (z. B. innenrum über Borkumer Wattfahrwasser vs. außenrum über Westerems/Osterems).
+struct RouteAlternativeOption: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let detail: String
+    let plan: RoutePlan
+    let distanceNm: Double
+    /// Koordinate entlang des abweichenden Abschnitts für das schwebende Karten-Label.
+    let labelCoordinate: RouteCoordinate
 }
 
 /// Vollständiges Ergebnis der Routenberechnung.

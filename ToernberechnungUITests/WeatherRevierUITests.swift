@@ -44,6 +44,23 @@ final class WeatherRevierUITests: XCTestCase {
                 .waitForExistence(timeout: 3)
         )
         continueButton.tap()
+        XCTAssertTrue(app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Nauti")
+        ).firstMatch.waitForExistence(timeout: 3))
+
+        let nautiQuestion = app.staticTexts["onboardingNautiQuestion"]
+        let nautiAnswer = app.staticTexts["onboardingNautiAnswer"]
+        XCTAssertTrue(nautiQuestion.waitForExistence(timeout: 5))
+        XCTAssertTrue(nautiQuestion.label.localizedCaseInsensitiveContains("Juist"))
+        XCTAssertTrue(nautiQuestion.label.localizedCaseInsensitiveContains("Wetter"))
+        XCTAssertTrue(nautiAnswer.waitForExistence(timeout: 10))
+        XCTAssertTrue(nautiAnswer.label.localizedCaseInsensitiveContains("Juist"))
+        let nautiScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        nautiScreenshot.name = "Nauti-Onboarding-Juist-Wetter"
+        nautiScreenshot.lifetime = .keepAlways
+        add(nautiScreenshot)
+
+        continueButton.tap()
         XCTAssertTrue(app.staticTexts["Meldungen lesen. Informiert ablegen."].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["SEEFAHRER-MELDUNGEN"].exists)
         XCTAssertTrue(app.staticTexts["Nordsee Warnmeldungen"].exists)

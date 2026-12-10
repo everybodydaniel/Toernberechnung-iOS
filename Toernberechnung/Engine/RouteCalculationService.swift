@@ -30,7 +30,7 @@ final class RouteCalculationService {
     ///   - tidalHeightStrategy: Strategie zur Berechnung der Fehlmenge Wasser. Standard: TwelfthsRuleStrategy.
     ///   - timeZone: Zeitzone für Datumsberechnungen. Standard: Europe/Berlin.
     init(
-        tidalHeightStrategy: TidalHeightStrategy = ContinuousTwelfthsStrategy(),
+        tidalHeightStrategy: TidalHeightStrategy = TwelfthsRuleStrategy(),
         timeZone: TimeZone = TimeZone(identifier: "Europe/Berlin") ?? .current
     ) {
         self.tidalHeightStrategy = tidalHeightStrategy
@@ -79,12 +79,20 @@ final class RouteCalculationService {
         if tideDataProvider.usesForecastWaterLevels {
             var models: [TidalPassageLeg] = []
             for index in route.legs.indices {
+                let leg = route.legs[index]
                 let events = (try? await tideDataProvider.routeEvents(for: route.waypoints[index],
                     covering: route.plannedStartTime ... route.plannedStartTime)) ?? []
-                models.append(TidalPassageLeg(distanceNm: route.legs[index].distanceNm,
-                    speedKnots: route.legs[index].speedThroughWaterKnots,
-                    courseDegrees: TidalPassageLeg.course(from: route.waypoints[index], to: route.waypoints[index + 1]),
-                    events: events))
+                let course = leg.courseDegrees
+                    ?? TidalPassageLeg.course(from: route.waypoints[index], to: route.waypoints[index + 1])
+                models.append(TidalPassageLeg(
+                    distanceNm: leg.distanceNm,
+                    speedKnots: leg.speedThroughWaterKnots,
+                    courseDegrees: course,
+                    events: events,
+                    maxCurrentKnots: leg.maxTidalCurrentKnots ?? 1.0,
+                    floodDirectionDegrees: leg.floodDirectionDegrees ?? 90,
+                    manualCurrentKnots: leg.tidalCurrentKnots != 0 ? leg.tidalCurrentKnots : nil
+                ))
             }
             currentModels = models
         }
@@ -189,6 +197,7 @@ final class RouteCalculationService {
                     missingWaterFmWMeters: nil,
                     baseWaterAtTideMeters: nil,
                     bshWaterLevelCorrectionMeters: correction.meters,
+                    forecastSurgeMeters: context.forecastSurgeMeters,
                     waterLevelCorrectionQuality: quality,
                     waterLevelCorrectionDetail: qualityDetail,
                     chartDepthMetersApplied: nil,
@@ -225,6 +234,7 @@ final class RouteCalculationService {
                 missingWaterFmWMeters: depth.missingWaterMeters,
                 baseWaterAtTideMeters: depth.baseMeters,
                 bshWaterLevelCorrectionMeters: correction.meters,
+                forecastSurgeMeters: context.forecastSurgeMeters,
                 waterLevelCorrectionQuality: quality,
                 waterLevelCorrectionDetail: qualityDetail,
                 chartDepthMetersApplied: depth.chartDepthApplied,

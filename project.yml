@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.toernberechnung
   minimumXcodeGenVersion: "2.30"
   groupSortPosition: top
+  developmentLanguage: de
 
 targets:
   Toernberechnung:
@@ -25,6 +26,7 @@ targets:
       - path: Toernberechnung/Views/CrewEventEditor.swift
       - path: Toernberechnung/Views/CrewEventShareView.swift
       - path: Toernberechnung/Engine/CrewCalendarExport.swift
+      - path: Toernberechnung/Engine/ShipLogbookPDFExporter.swift
       - path: Toernberechnung/Views/ContentView+Logbook.swift
       - path: Toernberechnung/Views/ContentView+InitialData.swift
       - path: Toernberechnung/Views/MapView.swift
@@ -88,6 +90,9 @@ targets:
       - path: Toernberechnung/Resources/east_frisia_osm.geojson
         type: file
         buildPhase: resources
+      - path: Toernberechnung/Resources/east_frisia_fairways.json
+        type: file
+        buildPhase: resources
       - path: Toernberechnung/Resources/nordsbefv.geojson
         type: file
         buildPhase: resources
@@ -139,8 +144,8 @@ targets:
         DEVELOPMENT_TEAM: L9T7RPMW5H
         CODE_SIGN_STYLE: Automatic
         SWIFT_VERSION: "5.9"
-        CURRENT_PROJECT_VERSION: "4"
-        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "1.0"
+        MARKETING_VERSION: "2.0"
     scheme:
       gatherCoverageData: true
       testTargets:
@@ -154,6 +159,9 @@ targets:
     sources:
       - path: ToernberechnungTests
       - path: Toernberechnung/Resources/wadden_sea_catalog.json
+        type: file
+        buildPhase: resources
+      - path: Toernberechnung/Resources/east_frisia_fairways.json
         type: file
         buildPhase: resources
     dependencies:

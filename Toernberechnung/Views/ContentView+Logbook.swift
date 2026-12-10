@@ -56,9 +56,10 @@ extension ContentView {
         .sheet(item: $selectedLogbookRecord) { record in
             LogbookDetailSheet(
                 record: record,
-                makePDF: { prepareCalculationPDF(record) }
+                makePDF: { prepareCalculationPDF(record) },
+                onSaveNotes: { notes in updateCalculationNotes(record, notes: notes) }
             )
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.large])
             .presentationDragIndicator(.visible)
             .presentationBackground(Color.appBackground)
             .presentationCornerRadius(30)
@@ -78,6 +79,17 @@ extension ContentView {
         } message: {
             Text(logbookDeleteError ?? "Der Törn konnte nicht gelöscht werden.")
         }
+        .alert(
+            "PDF konnte nicht erstellt werden",
+            isPresented: Binding(
+                get: { logbookExportError != nil },
+                set: { if !$0 { logbookExportError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { logbookExportError = nil }
+        } message: {
+            Text(logbookExportError ?? "Bitte versuche es erneut.")
+        }
     }
 
     private var logbookActionBar: some View {
@@ -91,22 +103,9 @@ extension ContentView {
                     .foregroundStyle(Color.secondary)
             }
             Spacer()
-            Button {
-                exportBlankLogbookTemplate()
-            } label: {
-                if logbookExportInProgress {
-                    HStack(spacing: 7) {
-                        ProgressView()
-                        Text("PDF wird erstellt")
-                    }
-                    .font(.system(size: 13, weight: .bold))
-                } else {
-                    Label("Leerer Törnverlauf", systemImage: "doc.badge.plus")
-                        .font(.system(size: 13, weight: .bold))
-                }
-            }
-            .appGlassButton(tint: Color.appPrimary)
-            .disabled(logbookExportInProgress)
+            logbookPDFTemplateMenu
+                .font(.system(size: 13, weight: .bold))
+                .appGlassButton(tint: Color.appPrimary)
         }
         .padding(14)
         .appFloatingOverlay(cornerRadius: 22)
@@ -119,28 +118,44 @@ extension ContentView {
                 .foregroundStyle(Color.appPrimary)
             Text("Dein Logbuch ist bereit")
                 .font(.system(size: 23, weight: .heavy))
-            Text("Speichere eine Planung, zeichne eine Fahrt auf oder erstelle eine leere PDF-Vorlage.")
+            Text("Speichere eine Planung, zeichne eine Fahrt auf oder erstelle eine PDF für den Törnverlauf oder die Stammdaten deines Schiffes.")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Color.secondary)
                 .multilineTextAlignment(.center)
-            Button {
-                exportBlankLogbookTemplate()
-            } label: {
-                if logbookExportInProgress {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text("PDF wird erstellt")
-                    }
-                } else {
-                    Label("Leere PDF erstellen", systemImage: "doc.badge.plus")
-                }
-            }
-            .appProminentButton(tint: Color.appPrimary)
-            .disabled(logbookExportInProgress)
+            logbookPDFTemplateMenu
+                .appProminentButton(tint: Color.appPrimary)
         }
         .padding(24)
         .frame(maxWidth: .infinity, minHeight: 280)
         .appFloatingOverlay(cornerRadius: 28)
+    }
+
+    private var logbookPDFTemplateMenu: some View {
+        Menu {
+            Button {
+                exportLogbookTemplate(.voyage)
+            } label: {
+                Label("Leerer Törnverlauf", systemImage: "doc.badge.plus")
+            }
+            .accessibilityIdentifier("ExportBlankLogbookPDF")
+            Button {
+                exportLogbookTemplate(.ship)
+            } label: {
+                Label("Schiffstagebuch (Stammdaten)", systemImage: "sailboat")
+            }
+            .accessibilityIdentifier("ExportShipLogbookPDF")
+        } label: {
+            if logbookExportInProgress {
+                HStack(spacing: 7) {
+                    ProgressView()
+                    Text("PDF wird erstellt")
+                }
+            } else {
+                Label("PDF erstellen", systemImage: "doc.badge.plus")
+            }
+        }
+        .disabled(logbookExportInProgress)
+        .accessibilityIdentifier("LogbookPDFTemplateMenu")
     }
 
     private var liveVoyageBanner: some View {
@@ -202,18 +217,21 @@ extension ContentView {
                 Spacer(minLength: 0)
             }
 
-            HStack(spacing: 8) {
-                logbookMetricChip(
-                    String(format: "%.1f nm", logbookDistance(for: record)),
-                    icon: "ruler"
-                )
-                logbookMetricChip(
-                    durationText(logbookDurationSeconds(for: record) / 3600),
-                    icon: "clock"
-                )
-                logbookMetricChip(
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    logbookMetricChip(
+                        String(format: "%.1f nm", logbookDistance(for: record)),
+                        icon: "ruler"
+                    )
+                    logbookMetricChip(
+                        durationText(logbookDurationSeconds(for: record) / 3600),
+                        icon: "clock"
+                    )
+                }
+                logbookStatusChip(
                     logbookStatus(for: record),
-                    icon: logbookStatusIcon(for: record)
+                    icon: logbookStatusIcon(for: record),
+                    tint: logbookStatusColor(for: record)
                 )
             }
 
@@ -278,9 +296,9 @@ extension ContentView {
         Label(value, systemImage: icon)
             .font(.system(size: 12, weight: .bold))
             .lineLimit(1)
-            .minimumScaleFactor(0.64)
+            .minimumScaleFactor(0.75)
             .foregroundStyle(Color.appPrimary)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
             .background(
@@ -290,6 +308,25 @@ extension ContentView {
             .overlay {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(Color(hex: 0x3C82FF).opacity(0.14), lineWidth: 1)
+            }
+    }
+
+    private func logbookStatusChip(_ value: String, icon: String, tint: Color) -> some View {
+        Label(value, systemImage: icon)
+            .font(.system(size: 12, weight: .bold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.82)
+            .foregroundStyle(tint)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background(
+                tint.opacity(0.11),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(tint.opacity(0.24), lineWidth: 1)
             }
     }
 
@@ -328,6 +365,15 @@ extension ContentView {
         if status.localizedCaseInsensitiveContains("nicht") { return "xmark.circle.fill" }
         if status.localizedCaseInsensitiveContains("einschr") { return "exclamationmark.circle.fill" }
         return "checkmark.circle.fill"
+    }
+
+    private func logbookStatusColor(for record: CalculationRecord) -> Color {
+        if record.isActualVoyage { return Color(hex: 0x0D9488) }
+        let status = record.status
+        if status.localizedCaseInsensitiveContains("nicht") { return Color.red }
+        if status.localizedCaseInsensitiveContains("einschr") { return Color.orange }
+        if status.localizedCaseInsensitiveContains("befahrbar") { return Color(hex: 0x15803D) }
+        return Color.appPrimary
     }
 
     private func logbookAccent(for record: CalculationRecord) -> Color {
@@ -372,6 +418,36 @@ extension ContentView {
     }
 
     @MainActor
+    func updateCalculationNotes(_ record: CalculationRecord, notes: String) -> Bool {
+        let trimmed = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        let statement = "UPDATE calculations SET notes WHERE persistent_model_id = '\(record.persistentModelID)'"
+
+        do {
+            try modelContext.transaction {
+                record.notes = trimmed
+                writeAudit(
+                    action: "UPDATE",
+                    source: "logbook",
+                    statement: statement,
+                    status: "ok"
+                )
+                try modelContext.save()
+            }
+            return true
+        } catch {
+            modelContext.rollback()
+            writeAudit(
+                action: "UPDATE",
+                source: "logbook",
+                statement: "\(statement) -- error='\(error.localizedDescription)'",
+                status: "error"
+            )
+            try? modelContext.save()
+            return false
+        }
+    }
+
+    @MainActor
     private func prepareCalculationPDF(_ record: CalculationRecord) -> URL? {
         do {
             let url = try ToernPDFExporter.export(record: record)
@@ -379,6 +455,7 @@ extension ContentView {
             return url
         } catch {
             writeAudit(action: "EXPORT", source: "logbook", statement: "EXPORT PDF route='\(record.routeTitle)'", status: "error")
+            logbookExportError = "Der Törnverlauf konnte nicht als PDF erstellt werden. Bitte versuche es erneut."
             return nil
         }
     }
@@ -390,25 +467,58 @@ extension ContentView {
     }
 
     @MainActor
-    private func exportBlankLogbookTemplate() {
+    private func exportLogbookTemplate(_ template: LogbookPDFTemplate) {
         guard !logbookExportInProgress else { return }
         logbookExportInProgress = true
+        logbookExportError = nil
+        let defaults = UserDefaults.standard
+        let emergencyContacts = crewMembers.compactMap { member -> String? in
+            let contact = member.emergencyContact.trimmingCharacters(in: .whitespacesAndNewlines)
+            let phone = member.emergencyPhone.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !contact.isEmpty || !phone.isEmpty else { return nil }
+            if !contact.isEmpty && !phone.isEmpty { return "\(contact) · \(phone)" }
+            return !contact.isEmpty ? contact : phone
+        }
+        let shipData = ShipLogbookData(
+            boatName: defaults.string(forKey: "boatName") ?? "",
+            callsign: defaults.string(forKey: "boatCallsign") ?? "",
+            draft: defaults.string(forKey: "boatDraft") ?? "1.1",
+            length: defaults.string(forKey: "boatLength") ?? "10.5",
+            skipperName: crewMembers.first { $0.isOnBoard && $0.role == CrewRoleOption.skipper.rawValue }?.name ?? "",
+            emergencyContacts: Array(emergencyContacts.prefix(4))
+        )
 
         Task {
             defer { logbookExportInProgress = false }
             do {
                 let url = try await Task.detached(priority: .userInitiated) {
-                    try ToernPDFExporter.exportBlankTemplate()
+                    switch template {
+                    case .voyage:
+                        return try ToernPDFExporter.exportBlankTemplate()
+                    case .ship:
+                        return try ShipLogbookPDFExporter.export(data: shipData)
+                    }
                 }.value
                 activityShareItem = ActivityShareItem(url: url)
-                writeAudit(action: "EXPORT", source: "logbook", statement: "EXPORT blank logbook template", status: "ok")
+                writeAudit(action: "EXPORT", source: "logbook", statement: template.auditStatement, status: "ok")
             } catch {
-                writeAudit(action: "EXPORT", source: "logbook", statement: "EXPORT blank logbook template", status: "error")
+                writeAudit(action: "EXPORT", source: "logbook", statement: template.auditStatement, status: "error")
+                logbookExportError = "Die PDF konnte nicht erstellt werden. Bitte versuche es erneut."
             }
         }
     }
 }
 
+private enum LogbookPDFTemplate: Sendable {
+    case voyage, ship
+
+    var auditStatement: String {
+        switch self {
+        case .voyage: return "EXPORT blank logbook template"
+        case .ship: return "EXPORT ship logbook master data"
+        }
+    }
+}
 
 private enum LogbookDetailSection: String, CaseIterable, Identifiable {
     case overview = "Übersicht"
@@ -421,37 +531,50 @@ private struct LogbookDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     let record: CalculationRecord
     let makePDF: () -> URL?
+    let onSaveNotes: (String) -> Bool
     @State private var section = LogbookDetailSection.overview
     @State private var shareItem: ActivityShareItem?
+    @State private var isEditingNotes = false
+    @State private var notesDraft = ""
+    @State private var notesSaveError = false
+    @FocusState private var isNotesFieldFocused: Bool
 
     private var breadcrumbs: [LogbookBreadcrumbPoint] { LogbookBreadcrumbPoint.decode(record.breadcrumbJSON) }
+    private var waypointSnapshots: [LogbookWaypointSnapshot] { LogbookWaypointSnapshot.decode(record.waypointSnapshotJSON) }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    routeHero
-                    Picker("Bereich", selection: $section) {
-                        ForEach(LogbookDetailSection.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-
-                    Group {
-                        switch section {
-                        case .overview: overview
-                        case .conditions: conditions
-                        case .notes: voyageDetails
+            ScrollViewReader { scrollProxy in
+                ScrollView {
+                    VStack(spacing: 14) {
+                        routeHero
+                        Picker("Bereich", selection: $section) {
+                            ForEach(LogbookDetailSection.allCases) { Text($0.rawValue).tag($0) }
                         }
+                        .pickerStyle(.segmented)
+
+                        Group {
+                            switch section {
+                            case .overview: overview
+                            case .conditions: conditions
+                            case .notes: voyageDetails(scrollProxy: scrollProxy)
+                            }
+                        }
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .padding(16)
                 }
-                .padding(16)
+                .scrollDismissesKeyboard(.interactively)
             }
             .navigationTitle("Törnverlauf")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     Button {
+                        if isEditingNotes, onSaveNotes(notesDraft) {
+                            isNotesFieldFocused = false
+                            isEditingNotes = false
+                        }
                         guard let url = makePDF() else { return }
                         shareItem = ActivityShareItem(url: url)
                     } label: { Image(systemName: "square.and.arrow.up") }
@@ -462,7 +585,19 @@ private struct LogbookDetailSheet: View {
         .sheet(item: $shareItem) { item in
             ActivityView(activityItems: [item.url])
         }
+        .alert("Notizen konnten nicht gespeichert werden", isPresented: $notesSaveError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Bitte versuche es erneut.")
+        }
+        .onChange(of: section) { _, newValue in
+            if newValue != .notes, isEditingNotes {
+                isNotesFieldFocused = false
+                isEditingNotes = false
+            }
+        }
         .animation(.easeInOut(duration: 0.22), value: section)
+        .animation(.easeInOut(duration: 0.2), value: isEditingNotes)
     }
 
     private var routeHero: some View {
@@ -514,17 +649,162 @@ private struct LogbookDetailSheet: View {
             textPanel("Wetter", value: record.weatherSummary, fallback: "Kein Wetter-Snapshot gespeichert", icon: "cloud.sun.fill", tint: Color.orange)
             textPanel("Gezeiten", value: record.tideSummary, fallback: "Kein BSH-Snapshot gespeichert", icon: "water.waves", tint: Color(hex: 0x0284C7))
             textPanel("Crew", value: record.crewSummary, fallback: "Keine Crew erfasst", icon: "person.3.fill", tint: Color(hex: 0x0D9488))
-            textPanel("Fehlendes Wasser", value: metres(record.fmw), fallback: "–", icon: "exclamationmark.water.waves", tint: Color.orange)
+            textPanel("Fehlendes Wasser", value: metres(record.fmw), fallback: "–", icon: "water.waves.and.arrow.down", tint: Color.orange)
         }
     }
 
-    private var voyageDetails: some View {
+    private func voyageDetails(scrollProxy: ScrollViewProxy) -> some View {
         VStack(spacing: 10) {
-            textPanel("Notizen und Ereignisse", value: record.notes, fallback: "Noch keine Notizen vorhanden", icon: "square.and.pencil", tint: Color.appPrimary)
+            if !waypointSnapshots.isEmpty {
+                waypointSnapshotPanel
+            }
+            notesPanel(scrollProxy: scrollProxy)
             if record.isActualVoyage {
                 textPanel("GPS-Aufzeichnung", value: "\(breadcrumbs.count) Wegpunkte · Messwerte sind schreibgeschützt", fallback: "Keine GPS-Punkte gespeichert", icon: "location.fill.viewfinder", tint: Color.green)
             }
         }
+    }
+
+    private func notesPanel(scrollProxy: ScrollViewProxy) -> some View {
+        let trimmedNotes = record.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "note.text")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Color.appPrimary)
+                    .frame(width: 38, height: 38)
+                    .background(Color.appPrimary.opacity(0.12), in: Circle())
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("NOTIZEN UND EREIGNISSE")
+                        .font(.system(size: 10, weight: .heavy))
+                        .foregroundStyle(Color.secondary)
+                    if !isEditingNotes {
+                        Text(trimmedNotes.isEmpty ? "Noch keine Notizen vorhanden" : trimmedNotes)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(trimmedNotes.isEmpty ? Color.secondary : Color.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 8)
+                if !isEditingNotes {
+                    Button {
+                        notesDraft = record.notes
+                        isEditingNotes = true
+                        isNotesFieldFocused = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                scrollProxy.scrollTo("notesPanel", anchor: .bottom)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Color.appPrimary)
+                            .frame(width: 36, height: 36)
+                            .background(Color.appPrimary.opacity(0.12), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Notizen bearbeiten")
+                    .accessibilityIdentifier("LogbookEditNotesButton")
+                }
+            }
+
+            if isEditingNotes {
+                TextField(
+                    "Ereignisse, Beobachtungen, Funkverkehr …",
+                    text: $notesDraft,
+                    axis: .vertical
+                )
+                .lineLimit(4...10)
+                .font(.system(size: 14, weight: .medium))
+                .focused($isNotesFieldFocused)
+                .padding(12)
+                .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(Color.appPrimary.opacity(0.28), lineWidth: 1)
+                }
+                .accessibilityIdentifier("LogbookNotesTextField")
+
+                HStack(spacing: 10) {
+                    Button("Abbrechen") {
+                        isNotesFieldFocused = false
+                        isEditingNotes = false
+                        notesDraft = record.notes
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                    Button("Speichern") {
+                        if onSaveNotes(notesDraft) {
+                            isNotesFieldFocused = false
+                            isEditingNotes = false
+                        } else {
+                            notesSaveError = true
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Color.appPrimary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityIdentifier("LogbookSaveNotesButton")
+                }
+            }
+        }
+        .padding(15)
+        .background(Color.fieldBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .id("notesPanel")
+    }
+
+    private var waypointSnapshotPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("WEGPUNKTVERLAUF", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                .font(.system(size: 10, weight: .heavy))
+                .foregroundStyle(Color.secondary)
+            ForEach(waypointSnapshots, id: \.order) { snap in
+                HStack(alignment: .top, spacing: 8) {
+                    Text("\(snap.order).")
+                        .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(Color.appPrimary)
+                        .frame(width: 22, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(snap.name)
+                            .font(.system(size: 13, weight: .bold))
+                        HStack(spacing: 8) {
+                            Text(Self.timeOnly.string(from: snap.arrivalAt) + " Uhr")
+                            if let hw = snap.highWaterAt {
+                                Text("HW \(Self.timeOnly.string(from: hw))")
+                            }
+                            if let dist = snap.legDistanceNm {
+                                Text(String(format: "%.1f nm", dist))
+                            }
+                            if let course = snap.courseDegrees {
+                                Text(String(format: "%.0f°", course.rounded()))
+                            }
+                        }
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.secondary)
+                    }
+                    Spacer()
+                    if let wuk = snap.clearanceUnderKeelMeters {
+                        Text(String(format: "WuK %.2f m", wuk))
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundStyle(wuk >= 0 ? Color.green : Color.red)
+                    }
+                }
+                if snap.order != waypointSnapshots.last?.order {
+                    Divider()
+                }
+            }
+        }
+        .padding(15)
+        .background(Color.fieldBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func metric(_ title: String, value: String, icon: String, tint: Color) -> some View {
@@ -575,6 +855,14 @@ private struct LogbookDetailSheet: View {
         formatter.locale = AppDateFormatters.germanLocale
         formatter.timeZone = AppDateFormatters.berlinTimeZone
         formatter.dateFormat = "dd.MM. · HH:mm"
+        return formatter
+    }()
+
+    private static let timeOnly: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = AppDateFormatters.germanLocale
+        formatter.timeZone = AppDateFormatters.berlinTimeZone
+        formatter.dateFormat = "HH:mm"
         return formatter
     }()
 }
@@ -704,7 +992,7 @@ enum ToernPDFExporter {
         var y: CGFloat = 34
 
         draw("Schiffstagebuch (Törnverlauf)", at: CGPoint(x: margin, y: y), font: .italicSystemFont(ofSize: 24), color: .black)
-        draw("Datum: \(displayDate.string(from: record.createdAt))", at: CGPoint(x: page.width - margin - 128, y: y + 8), font: .boldSystemFont(ofSize: 12), color: .black)
+        draw("Datum: \(displayDate.string(from: record.departureAt))", at: CGPoint(x: page.width - margin - 128, y: y + 8), font: .boldSystemFont(ofSize: 12), color: .black)
         y += 42
 
         let fieldH: CGFloat = 34
@@ -714,19 +1002,19 @@ enum ToernPDFExporter {
         y += fieldH
 
         drawCell("Schiffsführer:", value: skipperName(from: record.crewSummary), rect: CGRect(x: margin, y: y, width: width * 0.38, height: fieldH), line: line, fill: .white)
-        drawCell("Crew:", value: emptyFallback(record.crewSummary, "Keine Crew erfasst"), rect: CGRect(x: margin + width * 0.38, y: y, width: width * 0.42, height: fieldH), line: line, fill: .white)
-        drawCell("Zeitzone:", value: "UTC + 1 Std.", rect: CGRect(x: margin + width * 0.80, y: y, width: width * 0.20, height: fieldH), line: line, fill: .white)
+        drawCell("Crew:", value: crewWithoutSkipper(from: record.crewSummary), rect: CGRect(x: margin + width * 0.38, y: y, width: width * 0.42, height: fieldH), line: line, fill: .white)
+        drawCell("Zeitzone:", value: timeZoneLabel(for: record.departureAt), rect: CGRect(x: margin + width * 0.80, y: y, width: width * 0.20, height: fieldH), line: line, fill: .white)
         y += fieldH
 
-        drawCell("Wetter / Wind:", value: emptyFallback(record.weatherSummary, "-"), rect: CGRect(x: margin, y: y, width: width * 0.38, height: 48), line: line, fill: .white)
-        drawCell("Gezeiten:", value: emptyFallback(record.tideSummary, "-"), rect: CGRect(x: margin + width * 0.38, y: y, width: width * 0.42, height: 48), line: line, fill: .white)
-        drawCell("Betriebsstd.:", value: "bei Abfahrt:", rect: CGRect(x: margin + width * 0.80, y: y, width: width * 0.20, height: 48), line: line, fill: .white)
+        drawCell("Wetter / Wind:", value: emptyFallback(record.weatherSummary, "–"), rect: CGRect(x: margin, y: y, width: width * 0.38, height: 48), line: line, fill: .white, valueFont: .systemFont(ofSize: 9.5))
+        drawCell("Gezeiten:", value: tideSummaryText(record), rect: CGRect(x: margin + width * 0.38, y: y, width: width * 0.42, height: 48), line: line, fill: .white, valueFont: .systemFont(ofSize: 9.5))
+        drawCell("Betriebsstd.:", value: "bei Abfahrt:", rect: CGRect(x: margin + width * 0.80, y: y, width: width * 0.20, height: 48), line: line, fill: .white, valueFont: .systemFont(ofSize: 9.5))
         y += 48
 
-        drawCell("Wasserst.-Vorhers. (+/- m)", value: "", rect: CGRect(x: margin, y: y, width: width * 0.26, height: 36), line: line, fill: .white)
-        drawCell("Tiefgang d. Bootes (m)", value: "", rect: CGRect(x: margin + width * 0.26, y: y, width: width * 0.24, height: 36), line: line, fill: .white)
-        drawCell("Wassertiefe WT", value: String(format: "%.2f m", record.wt), rect: CGRect(x: margin + width * 0.50, y: y, width: width * 0.25, height: 36), line: line, fill: .white)
-        drawCell("UKC", value: String(format: "%.2f m", record.wuk), rect: CGRect(x: margin + width * 0.75, y: y, width: width * 0.25, height: 36), line: line, fill: .white)
+        drawCell("Wasserst.-Vorhers. (+/- m)", value: waterLevelText(record.waterLevelCorrectionMeters), rect: CGRect(x: margin, y: y, width: width * 0.26, height: 36), line: line, fill: .white)
+        drawCell("Tiefgang d. Bootes (m)", value: draftText(record.boatDraftMeters), rect: CGRect(x: margin + width * 0.26, y: y, width: width * 0.24, height: 36), line: line, fill: .white)
+        drawCell("Wassertiefe WT", value: waterDepthText(record), rect: CGRect(x: margin + width * 0.50, y: y, width: width * 0.25, height: 36), line: line, fill: .white)
+        drawCell("UKC", value: ukcText(record), rect: CGRect(x: margin + width * 0.75, y: y, width: width * 0.25, height: 36), line: line, fill: .white)
         y += 50
 
         drawSectionTitle("Checkliste vor Abfahrt", at: CGPoint(x: margin, y: y), color: blue)
@@ -734,9 +1022,15 @@ enum ToernPDFExporter {
         drawChecklist(origin: CGPoint(x: margin, y: y), width: width, line: line)
         y += 148
 
-        drawSectionTitle("Törnverlauf", at: CGPoint(x: margin + width * 0.40, y: y - 2), color: blue)
-        draw("Distanz: \(String(format: "%.1f nm", voyageDistance(record)))", at: CGPoint(x: margin, y: y + 2), font: .boldSystemFont(ofSize: 12), color: .black)
-        draw("Status: \(record.status)", at: CGPoint(x: margin + width * 0.74, y: y + 2), font: .boldSystemFont(ofSize: 12), color: .black)
+        drawSectionTitle("Törnverlauf", at: CGPoint(x: margin + width * 0.36, y: y - 2), color: blue)
+        draw("Distanz: \(germanDecimal(voyageDistance(record), digits: 1)) nm", at: CGPoint(x: margin, y: y + 2), font: .boldSystemFont(ofSize: 11.5), color: .black)
+        drawRightAlignedFitted(
+            "Status: \(record.status)",
+            in: CGRect(x: margin + width * 0.56, y: y + 2, width: width * 0.44, height: 18),
+            maxFontSize: 11.5,
+            minFontSize: 8.5,
+            color: .black
+        )
         y += 24
         drawRouteTable(record: record, origin: CGPoint(x: margin, y: y), width: width, line: line)
         y += 190
@@ -834,7 +1128,6 @@ enum ToernPDFExporter {
         let headers = ["Wegpunkte (WP)", "Nr.", "WuK", "UKW", "Entf. nm", "Kurs", "Geschw. kn", "Uhrz. am WP", "Fahrzeit"]
         let ratios: [CGFloat] = [0.26, 0.06, 0.07, 0.07, 0.10, 0.10, 0.13, 0.12, 0.09]
         let headerH: CGFloat = 30
-        let rowH: CGFloat = 30
         var x = origin.x
 
         for (index, header) in headers.enumerated() {
@@ -843,19 +1136,58 @@ enum ToernPDFExporter {
             x += colW
         }
 
-        let rows: [[String]] = [
-            [record.startName, "1", String(format: "%.2f", record.wuk), "", "", "", "", displayTime.string(from: record.departureAt), ""],
-            [record.destinationName, "2", "", "", String(format: "%.1f", voyageDistance(record)), "", "", displayTime.string(from: record.arrivalAt), travelDuration(record)],
-            ["nach", "3", "", "", "", "", "", "", ""],
-            ["nach", "4", "", "", "", "", "", "", ""],
-            ["Gesamt (kumuliert)", "", "", "", String(format: "%.1f", voyageDistance(record)), "", "", "", travelDuration(record)]
-        ]
+        let snapshots = LogbookWaypointSnapshot.decode(record.waypointSnapshotJSON)
+        let totalDist = germanDecimal(voyageDistance(record), digits: 1)
+        let avgSpeed = averageSpeedText(record, snapshots: snapshots)
+        var rows: [[String]] = []
+
+        if !snapshots.isEmpty {
+            for snap in snapshots {
+                let wukText = snap.clearanceUnderKeelMeters.map { germanDecimal($0, digits: 2) } ?? ""
+                let distText = snap.legDistanceNm.map { germanDecimal($0, digits: 1) } ?? ""
+                let courseText = snap.courseDegrees.map { String(format: "%.0f°", $0.rounded()) } ?? ""
+                let speedText = snap.speedOverGroundKnots.map { germanDecimal($0, digits: 1) } ?? ""
+                let durText = snap.legDurationSeconds.map(formatDuration) ?? ""
+                rows.append([
+                    snap.name,
+                    "\(snap.order)",
+                    wukText,
+                    "",
+                    distText,
+                    courseText,
+                    speedText,
+                    displayTime.string(from: snap.arrivalAt),
+                    durText
+                ])
+            }
+        } else {
+            let fallbackWuK = (record.wt > 0 || record.wuk != 0) ? germanDecimal(record.wuk, digits: 2) : ""
+            rows.append([record.startName, "1", "", "", "", "", "", displayTime.string(from: record.departureAt), ""])
+            rows.append([record.destinationName, "2", fallbackWuK, "", totalDist, "", avgSpeed, displayTime.string(from: record.arrivalAt), travelDuration(record)])
+        }
+
+        rows.append(["Gesamt (kumuliert)", "", "", "", totalDist, "", avgSpeed, "", travelDuration(record)])
+
+        // Zeilenhöhe dynamisch innerhalb der bestehenden Tabellenfläche (150 pt) halten,
+        // damit auch längere Mehrstopp-Törns strikt auf der einen A4-Seite bleiben.
+        let bodyMaxHeight: CGFloat = 150
+        let rowH: CGFloat = rows.count <= 5 ? 30 : max(15, floor(bodyMaxHeight / CGFloat(rows.count)))
+        let cellFont: UIFont = rows.count <= 5 ? .systemFont(ofSize: 9) : (rows.count <= 7 ? .systemFont(ofSize: 8) : .systemFont(ofSize: 7.2))
+        let totalFont: UIFont = rows.count <= 5 ? .boldSystemFont(ofSize: 9) : .boldSystemFont(ofSize: 7.5)
 
         for (rowIndex, row) in rows.enumerated() {
+            let isTotal = rowIndex == rows.count - 1
             x = origin.x
             for (columnIndex, value) in row.enumerated() {
                 let colW = width * ratios[columnIndex]
-                drawCell("", value: value, rect: CGRect(x: x, y: origin.y + headerH + CGFloat(rowIndex) * rowH, width: colW, height: rowH), line: line, fill: .white, valueFont: .systemFont(ofSize: 9))
+                drawCell(
+                    "",
+                    value: value,
+                    rect: CGRect(x: x, y: origin.y + headerH + CGFloat(rowIndex) * rowH, width: colW, height: rowH),
+                    line: line,
+                    fill: isTotal ? UIColor(hex: 0xF6F8FC) : .white,
+                    valueFont: isTotal ? totalFont : cellFont
+                )
                 x += colW
             }
         }
@@ -889,12 +1221,52 @@ enum ToernPDFExporter {
         UIRectFill(rect)
         stroke(rect, color: line)
         if !title.isEmpty {
-            draw(title, at: CGPoint(x: rect.minX + 6, y: rect.minY + 5), font: .boldSystemFont(ofSize: 9), color: .black)
+            draw(title, at: CGPoint(x: rect.minX + 5, y: rect.minY + 4), font: .boldSystemFont(ofSize: 8.5), color: .black)
         }
         if !value.isEmpty {
-            let y = title.isEmpty ? rect.minY + 8 : rect.minY + 18
-            drawMultiline(value, rect: CGRect(x: rect.minX + 6, y: y, width: rect.width - 12, height: rect.height - (y - rect.minY) - 2), font: valueFont, color: .darkGray)
+            let topLimit: CGFloat = title.isEmpty ? 2 : 16
+            let maxWidth = max(0, rect.width - 8)
+            let maxHeight = max(8, rect.height - topLimit - 2)
+            let fittedFont = fitFont(for: value, starting: valueFont, inWidth: maxWidth, maxHeight: maxHeight)
+            let measured = measureMultiline(value, width: maxWidth, font: fittedFont)
+            let topInset: CGFloat = title.isEmpty
+                ? max(2, (rect.height - min(measured, maxHeight)) / 2)
+                : topLimit
+            drawMultiline(
+                value,
+                rect: CGRect(x: rect.minX + 4, y: rect.minY + topInset, width: maxWidth, height: maxHeight),
+                font: fittedFont,
+                color: .darkGray
+            )
         }
+    }
+
+    private static func fitFont(for text: String, starting font: UIFont, inWidth width: CGFloat, maxHeight: CGFloat) -> UIFont {
+        guard width > 0, maxHeight > 0 else { return font }
+        let isBold = font.fontDescriptor.symbolicTraits.contains(.traitBold)
+        var size = font.pointSize
+        while size > 6.5 {
+            let candidate: UIFont = isBold ? .boldSystemFont(ofSize: size) : .systemFont(ofSize: size)
+            if measureMultiline(text, width: width, font: candidate) <= maxHeight + 0.5 {
+                return candidate
+            }
+            size -= 0.5
+        }
+        return isBold ? .boldSystemFont(ofSize: 6.5) : .systemFont(ofSize: 6.5)
+    }
+
+    private static func measureMultiline(_ text: String, width: CGFloat, font: UIFont) -> CGFloat {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 1.2
+        paragraph.lineBreakMode = .byWordWrapping
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: paragraph]
+        let rect = text.boundingRect(
+            with: CGSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: attributes,
+            context: nil
+        )
+        return ceil(rect.height)
     }
 
     private static func drawSignatureLine(label: String, rect: CGRect, line: UIColor, cg: CGContext) {
@@ -940,13 +1312,45 @@ enum ToernPDFExporter {
         text.draw(at: point, withAttributes: attributes)
     }
 
+    private static func drawRightAlignedFitted(
+        _ text: String,
+        in rect: CGRect,
+        maxFontSize: CGFloat,
+        minFontSize: CGFloat,
+        color: UIColor
+    ) {
+        var size = maxFontSize
+        var font = UIFont.boldSystemFont(ofSize: size)
+        while size > minFontSize, (text as NSString).size(withAttributes: [.font: font]).width > rect.width {
+            size -= 0.5
+            font = UIFont.boldSystemFont(ofSize: size)
+        }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .right
+        paragraph.lineBreakMode = .byTruncatingTail
+        let textHeight = font.lineHeight
+        let drawRect = CGRect(
+            x: rect.minX,
+            y: rect.minY + max(0, (maxFontSize - size) * 0.5),
+            width: rect.width,
+            height: max(textHeight, rect.height)
+        )
+        (text as NSString).draw(
+            with: drawRect,
+            options: [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine],
+            attributes: [.font: font, .foregroundColor: color, .paragraphStyle: paragraph],
+            context: nil
+        )
+    }
+
     @discardableResult
     private static func drawMultiline(_ text: String, rect: CGRect, font: UIFont, color: UIColor) -> CGFloat {
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = 2
+        paragraph.lineSpacing = 1.2
+        paragraph.lineBreakMode = .byWordWrapping
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: paragraph]
-        let bounding = text.boundingRect(with: rect.size, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attributes, context: nil)
-        text.draw(with: rect, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attributes, context: nil)
+        let bounding = text.boundingRect(with: rect.size, options: [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine], attributes: attributes, context: nil)
+        text.draw(with: rect, options: [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine], attributes: attributes, context: nil)
         return ceil(bounding.height)
     }
 
@@ -960,15 +1364,96 @@ enum ToernPDFExporter {
 
     private static func skipperName(from crew: String) -> String {
         crew.split(separator: ",").first { $0.contains("(Skipper)") }
-            .map { String($0).components(separatedBy: " (").first ?? "" } ?? ""
+            .map { String($0).components(separatedBy: " (").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" } ?? ""
+    }
+
+    private static func crewWithoutSkipper(from crew: String) -> String {
+        let entries = crew
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && !$0.contains("(Skipper)") }
+        if !entries.isEmpty {
+            return entries.joined(separator: ", ")
+        }
+        return crew.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "–" : "Einhand / Skipper"
+    }
+
+    private static func timeZoneLabel(for date: Date) -> String {
+        let hours = AppDateFormatters.berlinTimeZone.secondsFromGMT(for: date) / 3_600
+        let abbr = hours >= 2 ? "MESZ" : "MEZ"
+        return "UTC +\(hours) Std. (\(abbr))"
+    }
+
+    private static func tideSummaryText(_ record: CalculationRecord) -> String {
+        var parts: [String] = []
+        let base = record.tideSummary.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !base.isEmpty {
+            parts.append(base)
+        } else {
+            let snapshots = LogbookWaypointSnapshot.decode(record.waypointSnapshotJSON)
+            if let snap = snapshots.first(where: { $0.highWaterAt != nil }), let hw = snap.highWaterAt {
+                let station = snap.tidalReferenceStation ?? snap.name
+                parts.append("HW \(station) \(displayTime.string(from: hw)) Uhr")
+            }
+        }
+        let phase = record.tidalPhaseLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !phase.isEmpty, !parts.joined(separator: " ").localizedCaseInsensitiveContains(phase) {
+            parts.append(phase)
+        }
+        return parts.isEmpty ? "–" : parts.joined(separator: "\n")
+    }
+
+    private static func waterLevelText(_ value: Double?) -> String {
+        guard let value, value.isFinite else { return "" }
+        if abs(value) < 0.005 { return "±0,00 m" }
+        let sign = value > 0 ? "+" : "-"
+        return "\(sign)\(germanDecimal(abs(value), digits: 2)) m"
+    }
+
+    private static func draftText(_ value: Double) -> String {
+        guard value.isFinite, value > 0 else { return "" }
+        return "\(germanDecimal(value, digits: 2)) m"
+    }
+
+    private static func waterDepthText(_ record: CalculationRecord) -> String {
+        guard record.wt.isFinite, record.wt > 0 else { return "–" }
+        return "\(germanDecimal(record.wt, digits: 2)) m"
+    }
+
+    private static func ukcText(_ record: CalculationRecord) -> String {
+        let hasValue = record.wt > 0 || record.wuk != 0 || !record.waypointSnapshotJSON.isEmpty
+        guard hasValue, record.wuk.isFinite else { return "–" }
+        return "\(germanDecimal(record.wuk, digits: 2)) m"
+    }
+
+    private static func averageSpeedText(_ record: CalculationRecord, snapshots: [LogbookWaypointSnapshot]) -> String {
+        if record.isActualVoyage, record.averageSOGKnots > 0 {
+            return germanDecimal(record.averageSOGKnots, digits: 1)
+        }
+        let durationSeconds = record.arrivalAt.timeIntervalSince(record.departureAt)
+        let dist = voyageDistance(record)
+        if durationSeconds > 60, dist > 0 {
+            return germanDecimal(dist / (durationSeconds / 3_600), digits: 1)
+        }
+        let sogs = snapshots.compactMap(\.speedOverGroundKnots).filter { $0 > 0 }
+        guard !sogs.isEmpty else { return "" }
+        return germanDecimal(sogs.reduce(0, +) / Double(sogs.count), digits: 1)
+    }
+
+    private static func germanDecimal(_ value: Double, digits: Int) -> String {
+        String(format: "%.\(digits)f", value).replacingOccurrences(of: ".", with: ",")
+    }
+
+    private static func formatDuration(_ seconds: TimeInterval) -> String {
+        let minutes = max(Int((seconds / 60).rounded()), 0)
+        return "\(minutes / 60)h \(minutes % 60)m"
     }
 
     private static func travelDuration(_ record: CalculationRecord) -> String {
         let duration = record.isActualVoyage && record.voyageDurationSeconds > 0
             ? record.voyageDurationSeconds
             : record.arrivalAt.timeIntervalSince(record.departureAt)
-        let minutes = max(Int(duration / 60), 0)
-        return "\(minutes / 60)h \(minutes % 60)m"
+        return formatDuration(duration)
     }
 
     private static func voyageDistance(_ record: CalculationRecord) -> Double {

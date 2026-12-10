@@ -1,0 +1,1774 @@
+{
+  "version": 1,
+  "source": "OpenSeaMap (east_frisia_osm.geojson) & WSV-Peilpläne 2025/2026 (WSA Ems-Nordsee / WSA Weser-Jade-Nordsee, GeoNutzV)",
+  "nodes": [
+    {
+      "id": "emden_harbor",
+      "name": "Emden, Hafen",
+      "latitude": 53.3421,
+      "longitude": 7.1852,
+      "harbourID": "emden_harbor"
+    },
+    {
+      "id": "borkum_harbor",
+      "name": "Borkum, Fischerbalje",
+      "latitude": 53.5606,
+      "longitude": 6.7502,
+      "harbourID": "borkum_harbor"
+    },
+    {
+      "id": "juist_harbor",
+      "name": "Juist, Hafen",
+      "latitude": 53.6722,
+      "longitude": 6.9982,
+      "harbourID": "juist_harbor"
+    },
+    {
+      "id": "norderney_harbor",
+      "name": "Norderney, Hafen",
+      "latitude": 53.7024,
+      "longitude": 7.1637,
+      "harbourID": "norderney_harbor"
+    },
+    {
+      "id": "baltrum_harbor",
+      "name": "Baltrum, Hafen",
+      "latitude": 53.7229,
+      "longitude": 7.3669,
+      "harbourID": "baltrum_harbor"
+    },
+    {
+      "id": "langeoog_harbor",
+      "name": "Langeoog, Hafen",
+      "latitude": 53.7263,
+      "longitude": 7.4968,
+      "harbourID": "langeoog_harbor"
+    },
+    {
+      "id": "spiekeroog_harbor",
+      "name": "Spiekeroog, Hafen",
+      "latitude": 53.7632,
+      "longitude": 7.6955,
+      "harbourID": "spiekeroog_harbor"
+    },
+    {
+      "id": "wangerooge_harbor",
+      "name": "Wangerooge, Hafen",
+      "latitude": 53.7755,
+      "longitude": 7.8683,
+      "harbourID": "wangerooge_harbor"
+    },
+    {
+      "id": "jct_ems_osterems",
+      "name": "Abzweig Ems / Osterems (38/O 54)",
+      "latitude": 53.419266,
+      "longitude": 6.932183,
+      "harbourID": null
+    },
+    {
+      "id": "jct_ems_fischerbalje",
+      "name": "Abzweig Ems / Fischerbalje (18/F 2)",
+      "latitude": 53.554685,
+      "longitude": 6.685222,
+      "harbourID": null
+    },
+    {
+      "id": "jct_osterems_borkum",
+      "name": "Abzweig Osterems / Borkumer WFW (O 15/F 16)",
+      "latitude": 53.620925,
+      "longitude": 6.8286,
+      "harbourID": null
+    },
+    {
+      "id": "jct_osterems_memmert",
+      "name": "Abzweig Osterems / Memmertbalje (O 20/M 1)",
+      "latitude": 53.61333,
+      "longitude": 6.90437,
+      "harbourID": null
+    },
+    {
+      "id": "jct_memmert_juist",
+      "name": "Abzweig Memmert / Juist (M 10a/J 2)",
+      "latitude": 53.6406,
+      "longitude": 6.997367,
+      "harbourID": null
+    },
+    {
+      "id": "jct_busetief",
+      "name": "Abzweig Memmert / Busetief (B 5/M 34)",
+      "latitude": 53.68752,
+      "longitude": 7.124415,
+      "harbourID": null
+    },
+    {
+      "id": "jct_norderney",
+      "name": "Abzweig Riffgat / Norderney (D 24/D 13)",
+      "latitude": 53.693617,
+      "longitude": 7.150284,
+      "harbourID": null
+    },
+    {
+      "id": "jct_baltrum",
+      "name": "Abzweig Wichter Ee / Baltrum (D 19/B 2)",
+      "latitude": 53.721831,
+      "longitude": 7.354875,
+      "harbourID": null
+    },
+    {
+      "id": "jct_langeoog",
+      "name": "Abzweig Accumer Ee / Langeoog (A 14/LW 1)",
+      "latitude": 53.7193,
+      "longitude": 7.5012,
+      "harbourID": null
+    },
+    {
+      "id": "jct_spiekeroog",
+      "name": "Abzweig Otzumer Balje / Spiekeroog (OB SP 1)",
+      "latitude": 53.747426,
+      "longitude": 7.689868,
+      "harbourID": null
+    },
+    {
+      "id": "jct_wangerooge",
+      "name": "Abzweig Harle / Wangerooge (H 16/T 2/W 1)",
+      "latitude": 53.769605,
+      "longitude": 7.862559,
+      "harbourID": null
+    }
+  ],
+  "edges": [
+    {
+      "id": "ems_south",
+      "name": "Ems-Fahrwasser (Emden – Knock – Osterems)",
+      "fromNodeID": "emden_harbor",
+      "toNodeID": "jct_ems_osterems",
+      "distanceNm": 13.8302,
+      "maxCurrentKnots": 2.0,
+      "floodDirectionDegrees": 135.0,
+      "coordinates": [
+        {
+          "latitude": 53.3421,
+          "longitude": 7.1852
+        },
+        {
+          "latitude": 53.334,
+          "longitude": 7.1865
+        },
+        {
+          "latitude": 53.332049,
+          "longitude": 7.194016
+        },
+        {
+          "latitude": 53.332465,
+          "longitude": 7.147348
+        },
+        {
+          "latitude": 53.332049,
+          "longitude": 7.12693
+        },
+        {
+          "latitude": 53.331423,
+          "longitude": 7.109013
+        },
+        {
+          "latitude": 53.32927,
+          "longitude": 7.094012
+        },
+        {
+          "latitude": 53.32677,
+          "longitude": 7.078318
+        },
+        {
+          "latitude": 53.324618,
+          "longitude": 7.064012
+        },
+        {
+          "latitude": 53.324177,
+          "longitude": 7.042536
+        },
+        {
+          "latitude": 53.323714,
+          "longitude": 7.031511
+        },
+        {
+          "latitude": 53.323436,
+          "longitude": 7.019844
+        },
+        {
+          "latitude": 53.325936,
+          "longitude": 7.006232
+        },
+        {
+          "latitude": 53.333512,
+          "longitude": 6.995995
+        },
+        {
+          "latitude": 53.341858,
+          "longitude": 6.991375
+        },
+        {
+          "latitude": 53.349408,
+          "longitude": 6.988033
+        },
+        {
+          "latitude": 53.367187,
+          "longitude": 6.97623
+        },
+        {
+          "latitude": 53.386077,
+          "longitude": 6.961646
+        },
+        {
+          "latitude": 53.404938,
+          "longitude": 6.947202
+        },
+        {
+          "latitude": 53.419266,
+          "longitude": 6.932183
+        }
+      ],
+      "checkpoints": []
+    },
+    {
+      "id": "ems_north",
+      "name": "Ems-Fahrwasser (Osterems – Borkumreede)",
+      "fromNodeID": "jct_ems_osterems",
+      "toNodeID": "jct_ems_fischerbalje",
+      "distanceNm": 12.0705,
+      "maxCurrentKnots": 2.0,
+      "floodDirectionDegrees": 125.0,
+      "coordinates": [
+        {
+          "latitude": 53.419266,
+          "longitude": 6.932183
+        },
+        {
+          "latitude": 53.43441,
+          "longitude": 6.916227
+        },
+        {
+          "latitude": 53.451911,
+          "longitude": 6.882267
+        },
+        {
+          "latitude": 53.465207,
+          "longitude": 6.859848
+        },
+        {
+          "latitude": 53.47927,
+          "longitude": 6.83807
+        },
+        {
+          "latitude": 53.4931,
+          "longitude": 6.8162
+        },
+        {
+          "latitude": 53.505822,
+          "longitude": 6.7953
+        },
+        {
+          "latitude": 53.516784,
+          "longitude": 6.770767
+        },
+        {
+          "latitude": 53.527667,
+          "longitude": 6.745167
+        },
+        {
+          "latitude": 53.541228,
+          "longitude": 6.715326
+        },
+        {
+          "latitude": 53.554685,
+          "longitude": 6.685222
+        }
+      ],
+      "checkpoints": []
+    },
+    {
+      "id": "fischerbalje_west",
+      "name": "Fischerbalje (Zufahrt Borkum)",
+      "fromNodeID": "jct_ems_fischerbalje",
+      "toNodeID": "borkum_harbor",
+      "distanceNm": 2.8885,
+      "maxCurrentKnots": 1.2,
+      "floodDirectionDegrees": 75.0,
+      "coordinates": [
+        {
+          "latitude": 53.554685,
+          "longitude": 6.685222
+        },
+        {
+          "latitude": 53.551356,
+          "longitude": 6.710523
+        },
+        {
+          "latitude": 53.552542,
+          "longitude": 6.721004
+        },
+        {
+          "latitude": 53.553441,
+          "longitude": 6.730663
+        },
+        {
+          "latitude": 53.554968,
+          "longitude": 6.74094
+        },
+        {
+          "latitude": 53.559556,
+          "longitude": 6.756564
+        },
+        {
+          "latitude": 53.5606,
+          "longitude": 6.7502
+        }
+      ],
+      "checkpoints": []
+    },
+    {
+      "id": "borkumer_wfw",
+      "name": "Borkumer Wattfahrwasser",
+      "fromNodeID": "borkum_harbor",
+      "toNodeID": "jct_osterems_borkum",
+      "distanceNm": 5.6499,
+      "maxCurrentKnots": 0.5,
+      "floodDirectionDegrees": 65.0,
+      "coordinates": [
+        {
+          "latitude": 53.5606,
+          "longitude": 6.7502
+        },
+        {
+          "latitude": 53.559436,
+          "longitude": 6.756511
+        },
+        {
+          "latitude": 53.570331,
+          "longitude": 6.758478
+        },
+        {
+          "latitude": 53.575209,
+          "longitude": 6.756124
+        },
+        {
+          "latitude": 53.578253,
+          "longitude": 6.755649
+        },
+        {
+          "latitude": 53.586577,
+          "longitude": 6.774221
+        },
+        {
+          "latitude": 53.587398,
+          "longitude": 6.778537
+        },
+        {
+          "latitude": 53.587234,
+          "longitude": 6.788034
+        },
+        {
+          "latitude": 53.588926,
+          "longitude": 6.793241
+        },
+        {
+          "latitude": 53.59184,
+          "longitude": 6.79598
+        },
+        {
+          "latitude": 53.593161,
+          "longitude": 6.80162
+        },
+        {
+          "latitude": 53.594444,
+          "longitude": 6.804702
+        },
+        {
+          "latitude": 53.596219,
+          "longitude": 6.808674
+        },
+        {
+          "latitude": 53.597431,
+          "longitude": 6.817111
+        },
+        {
+          "latitude": 53.6014,
+          "longitude": 6.824623
+        },
+        {
+          "latitude": 53.604592,
+          "longitude": 6.8269
+        },
+        {
+          "latitude": 53.607278,
+          "longitude": 6.828074
+        },
+        {
+          "latitude": 53.609586,
+          "longitude": 6.833226
+        },
+        {
+          "latitude": 53.611314,
+          "longitude": 6.830318
+        },
+        {
+          "latitude": 53.620925,
+          "longitude": 6.8286
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "borkum_east",
+          "name": "Borkumer Wattfahrwasser",
+          "coordinateIndex": 9,
+          "chartDepthMeters": -1.4,
+          "isBottleneck": true,
+          "tideStationID": "101P",
+          "hwOffsetMinutes": 10
+        }
+      ]
+    },
+    {
+      "id": "osterems_emshoern",
+      "name": "Osterems (Emshörnrinne)",
+      "fromNodeID": "jct_ems_osterems",
+      "toNodeID": "jct_osterems_memmert",
+      "distanceNm": 14.6448,
+      "maxCurrentKnots": 1.5,
+      "floodDirectionDegrees": 160.0,
+      "coordinates": [
+        {
+          "latitude": 53.419266,
+          "longitude": 6.932183
+        },
+        {
+          "latitude": 53.426407,
+          "longitude": 6.949932
+        },
+        {
+          "latitude": 53.438617,
+          "longitude": 6.944186
+        },
+        {
+          "latitude": 53.449264,
+          "longitude": 6.933377
+        },
+        {
+          "latitude": 53.460968,
+          "longitude": 6.922931
+        },
+        {
+          "latitude": 53.471022,
+          "longitude": 6.905748
+        },
+        {
+          "latitude": 53.48035,
+          "longitude": 6.89735
+        },
+        {
+          "latitude": 53.482084,
+          "longitude": 6.921809
+        },
+        {
+          "latitude": 53.48648,
+          "longitude": 6.93806
+        },
+        {
+          "latitude": 53.497325,
+          "longitude": 6.952205
+        },
+        {
+          "latitude": 53.50347,
+          "longitude": 6.957625
+        },
+        {
+          "latitude": 53.512602,
+          "longitude": 6.958607
+        },
+        {
+          "latitude": 53.52409,
+          "longitude": 6.95788
+        },
+        {
+          "latitude": 53.53289,
+          "longitude": 6.94984
+        },
+        {
+          "latitude": 53.53868,
+          "longitude": 6.94792
+        },
+        {
+          "latitude": 53.54482,
+          "longitude": 6.93972
+        },
+        {
+          "latitude": 53.549195,
+          "longitude": 6.933315
+        },
+        {
+          "latitude": 53.56285,
+          "longitude": 6.92995
+        },
+        {
+          "latitude": 53.58335,
+          "longitude": 6.9369
+        },
+        {
+          "latitude": 53.60494,
+          "longitude": 6.923015
+        },
+        {
+          "latitude": 53.61333,
+          "longitude": 6.90437
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "emshoern_osterems",
+          "name": "Osterems (Emshörnrinne)",
+          "coordinateIndex": 11,
+          "chartDepthMeters": 4.4,
+          "isBottleneck": false,
+          "tideStationID": "101P",
+          "hwOffsetMinutes": 12
+        }
+      ]
+    },
+    {
+      "id": "osterems_crossing",
+      "name": "Osterems (Querverbindung)",
+      "fromNodeID": "jct_osterems_borkum",
+      "toNodeID": "jct_osterems_memmert",
+      "distanceNm": 2.7368,
+      "maxCurrentKnots": 1.2,
+      "floodDirectionDegrees": 110.0,
+      "coordinates": [
+        {
+          "latitude": 53.620925,
+          "longitude": 6.8286
+        },
+        {
+          "latitude": 53.616225,
+          "longitude": 6.877042
+        },
+        {
+          "latitude": 53.61333,
+          "longitude": 6.90437
+        }
+      ],
+      "checkpoints": []
+    },
+    {
+      "id": "memmertbalje",
+      "name": "Memmertbalje",
+      "fromNodeID": "jct_osterems_memmert",
+      "toNodeID": "jct_memmert_juist",
+      "distanceNm": 4.1516,
+      "maxCurrentKnots": 0.8,
+      "floodDirectionDegrees": 75.0,
+      "coordinates": [
+        {
+          "latitude": 53.61333,
+          "longitude": 6.90437
+        },
+        {
+          "latitude": 53.621294,
+          "longitude": 6.903019
+        },
+        {
+          "latitude": 53.624558,
+          "longitude": 6.927044
+        },
+        {
+          "latitude": 53.625637,
+          "longitude": 6.943624
+        },
+        {
+          "latitude": 53.626688,
+          "longitude": 6.960226
+        },
+        {
+          "latitude": 53.627394,
+          "longitude": 6.969762
+        },
+        {
+          "latitude": 53.635888,
+          "longitude": 6.987615
+        },
+        {
+          "latitude": 53.6406,
+          "longitude": 6.997367
+        }
+      ],
+      "checkpoints": []
+    },
+    {
+      "id": "juist_approach",
+      "name": "Zufahrt Juist (Juister Fahrwasser)",
+      "fromNodeID": "jct_memmert_juist",
+      "toNodeID": "juist_harbor",
+      "distanceNm": 2.9325,
+      "maxCurrentKnots": 0.6,
+      "floodDirectionDegrees": 10.0,
+      "coordinates": [
+        {
+          "latitude": 53.6406,
+          "longitude": 6.997367
+        },
+        {
+          "latitude": 53.643547,
+          "longitude": 7.004828
+        },
+        {
+          "latitude": 53.644962,
+          "longitude": 7.009754
+        },
+        {
+          "latitude": 53.646941,
+          "longitude": 7.015467
+        },
+        {
+          "latitude": 53.650877,
+          "longitude": 7.017092
+        },
+        {
+          "latitude": 53.652067,
+          "longitude": 7.017873
+        },
+        {
+          "latitude": 53.653975,
+          "longitude": 7.018425
+        },
+        {
+          "latitude": 53.656424,
+          "longitude": 7.016177
+        },
+        {
+          "latitude": 53.660997,
+          "longitude": 7.011354
+        },
+        {
+          "latitude": 53.662376,
+          "longitude": 7.00838
+        },
+        {
+          "latitude": 53.661393,
+          "longitude": 7.00367
+        },
+        {
+          "latitude": 53.660265,
+          "longitude": 6.99775
+        },
+        {
+          "latitude": 53.661848,
+          "longitude": 6.998077
+        },
+        {
+          "latitude": 53.662049,
+          "longitude": 6.998035
+        },
+        {
+          "latitude": 53.662998,
+          "longitude": 6.997686
+        },
+        {
+          "latitude": 53.664576,
+          "longitude": 6.99744
+        },
+        {
+          "latitude": 53.664838,
+          "longitude": 6.997415
+        },
+        {
+          "latitude": 53.665664,
+          "longitude": 6.997416
+        },
+        {
+          "latitude": 53.665973,
+          "longitude": 6.99742
+        },
+        {
+          "latitude": 53.666288,
+          "longitude": 6.997424
+        },
+        {
+          "latitude": 53.667698,
+          "longitude": 6.997563
+        },
+        {
+          "latitude": 53.667997,
+          "longitude": 6.997605
+        },
+        {
+          "latitude": 53.669809,
+          "longitude": 6.997463
+        },
+        {
+          "latitude": 53.670052,
+          "longitude": 6.997424
+        },
+        {
+          "latitude": 53.6722,
+          "longitude": 6.9982
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "juist_s",
+          "name": "Juist-Zufahrt",
+          "coordinateIndex": 10,
+          "chartDepthMeters": -0.9,
+          "isBottleneck": true,
+          "tideStationID": "794P",
+          "hwOffsetMinutes": 0
+        }
+      ]
+    },
+    {
+      "id": "memmert_juister_wfw",
+      "name": "Memmert & Juister Wattfahrwasser",
+      "fromNodeID": "jct_memmert_juist",
+      "toNodeID": "jct_busetief",
+      "distanceNm": 9.1344,
+      "maxCurrentKnots": 0.4,
+      "floodDirectionDegrees": 65.0,
+      "coordinates": [
+        {
+          "latitude": 53.6406,
+          "longitude": 6.997367
+        },
+        {
+          "latitude": 53.639636,
+          "longitude": 7.008761
+        },
+        {
+          "latitude": 53.638649,
+          "longitude": 7.017093
+        },
+        {
+          "latitude": 53.638822,
+          "longitude": 7.024413
+        },
+        {
+          "latitude": 53.640626,
+          "longitude": 7.029847
+        },
+        {
+          "latitude": 53.643559,
+          "longitude": 7.031287
+        },
+        {
+          "latitude": 53.645536,
+          "longitude": 7.034927
+        },
+        {
+          "latitude": 53.6477,
+          "longitude": 7.040405
+        },
+        {
+          "latitude": 53.649658,
+          "longitude": 7.04257
+        },
+        {
+          "latitude": 53.650335,
+          "longitude": 7.049483
+        },
+        {
+          "latitude": 53.650655,
+          "longitude": 7.051741
+        },
+        {
+          "latitude": 53.650712,
+          "longitude": 7.052291
+        },
+        {
+          "latitude": 53.651747,
+          "longitude": 7.054206
+        },
+        {
+          "latitude": 53.653408,
+          "longitude": 7.055819
+        },
+        {
+          "latitude": 53.653737,
+          "longitude": 7.058248
+        },
+        {
+          "latitude": 53.653058,
+          "longitude": 7.061644
+        },
+        {
+          "latitude": 53.655016,
+          "longitude": 7.067369
+        },
+        {
+          "latitude": 53.656826,
+          "longitude": 7.072667
+        },
+        {
+          "latitude": 53.658524,
+          "longitude": 7.079074
+        },
+        {
+          "latitude": 53.660215,
+          "longitude": 7.084063
+        },
+        {
+          "latitude": 53.649573,
+          "longitude": 7.042558
+        },
+        {
+          "latitude": 53.660146,
+          "longitude": 7.086114
+        },
+        {
+          "latitude": 53.661353,
+          "longitude": 7.090004
+        },
+        {
+          "latitude": 53.662897,
+          "longitude": 7.093715
+        },
+        {
+          "latitude": 53.665661,
+          "longitude": 7.098341
+        },
+        {
+          "latitude": 53.671485,
+          "longitude": 7.104263
+        },
+        {
+          "latitude": 53.676269,
+          "longitude": 7.107961
+        },
+        {
+          "latitude": 53.680652,
+          "longitude": 7.110907
+        },
+        {
+          "latitude": 53.684525,
+          "longitude": 7.113345
+        },
+        {
+          "latitude": 53.685905,
+          "longitude": 7.118471
+        },
+        {
+          "latitude": 53.68752,
+          "longitude": 7.124415
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "memmert_w",
+          "name": "Memmert Wattfahrwasser",
+          "coordinateIndex": 15,
+          "chartDepthMeters": -0.8,
+          "isBottleneck": true,
+          "tideStationID": "111P",
+          "hwOffsetMinutes": 0
+        }
+      ]
+    },
+    {
+      "id": "busetief_riffgat",
+      "name": "Busetief & Norderneyer Riffgat",
+      "fromNodeID": "jct_busetief",
+      "toNodeID": "jct_norderney",
+      "distanceNm": 1.3327,
+      "maxCurrentKnots": 1.4,
+      "floodDirectionDegrees": 165.0,
+      "coordinates": [
+        {
+          "latitude": 53.68752,
+          "longitude": 7.124415
+        },
+        {
+          "latitude": 53.692765,
+          "longitude": 7.127435
+        },
+        {
+          "latitude": 53.69628,
+          "longitude": 7.13075
+        },
+        {
+          "latitude": 53.697332,
+          "longitude": 7.13464
+        },
+        {
+          "latitude": 53.696775,
+          "longitude": 7.140283
+        },
+        {
+          "latitude": 53.693617,
+          "longitude": 7.150284
+        }
+      ],
+      "checkpoints": []
+    },
+    {
+      "id": "norderney_approach",
+      "name": "Zufahrt Norderney",
+      "fromNodeID": "jct_norderney",
+      "toNodeID": "norderney_harbor",
+      "distanceNm": 0.9215,
+      "maxCurrentKnots": 0.8,
+      "floodDirectionDegrees": 90.0,
+      "coordinates": [
+        {
+          "latitude": 53.693617,
+          "longitude": 7.150284
+        },
+        {
+          "latitude": 53.6952,
+          "longitude": 7.161
+        },
+        {
+          "latitude": 53.6968,
+          "longitude": 7.1655
+        },
+        {
+          "latitude": 53.7024,
+          "longitude": 7.1637
+        }
+      ],
+      "checkpoints": []
+    },
+    {
+      "id": "norderneyer_wfw",
+      "name": "Norderneyer Wattfahrwasser",
+      "fromNodeID": "jct_norderney",
+      "toNodeID": "jct_baltrum",
+      "distanceNm": 8.4484,
+      "maxCurrentKnots": 0.4,
+      "floodDirectionDegrees": 85.0,
+      "coordinates": [
+        {
+          "latitude": 53.693617,
+          "longitude": 7.150284
+        },
+        {
+          "latitude": 53.6955,
+          "longitude": 7.17
+        },
+        {
+          "latitude": 53.696564,
+          "longitude": 7.200795
+        },
+        {
+          "latitude": 53.695731,
+          "longitude": 7.217472
+        },
+        {
+          "latitude": 53.695352,
+          "longitude": 7.233895
+        },
+        {
+          "latitude": 53.692252,
+          "longitude": 7.247321
+        },
+        {
+          "latitude": 53.689724,
+          "longitude": 7.256134
+        },
+        {
+          "latitude": 53.69213,
+          "longitude": 7.265768
+        },
+        {
+          "latitude": 53.694713,
+          "longitude": 7.27168
+        },
+        {
+          "latitude": 53.698216,
+          "longitude": 7.277696
+        },
+        {
+          "latitude": 53.699611,
+          "longitude": 7.282365
+        },
+        {
+          "latitude": 53.698538,
+          "longitude": 7.288451
+        },
+        {
+          "latitude": 53.697367,
+          "longitude": 7.291832
+        },
+        {
+          "latitude": 53.696291,
+          "longitude": 7.295806
+        },
+        {
+          "latitude": 53.695711,
+          "longitude": 7.298556
+        },
+        {
+          "latitude": 53.695488,
+          "longitude": 7.299875
+        },
+        {
+          "latitude": 53.695199,
+          "longitude": 7.302085
+        },
+        {
+          "latitude": 53.695199,
+          "longitude": 7.304536
+        },
+        {
+          "latitude": 53.695555,
+          "longitude": 7.307339
+        },
+        {
+          "latitude": 53.69606,
+          "longitude": 7.310605
+        },
+        {
+          "latitude": 53.696972,
+          "longitude": 7.314809
+        },
+        {
+          "latitude": 53.697248,
+          "longitude": 7.318655
+        },
+        {
+          "latitude": 53.6972,
+          "longitude": 7.32285
+        },
+        {
+          "latitude": 53.697999,
+          "longitude": 7.327097
+        },
+        {
+          "latitude": 53.699115,
+          "longitude": 7.331224
+        },
+        {
+          "latitude": 53.700277,
+          "longitude": 7.333905
+        },
+        {
+          "latitude": 53.70114,
+          "longitude": 7.336267
+        },
+        {
+          "latitude": 53.702407,
+          "longitude": 7.33751
+        },
+        {
+          "latitude": 53.703993,
+          "longitude": 7.337436
+        },
+        {
+          "latitude": 53.705508,
+          "longitude": 7.337961
+        },
+        {
+          "latitude": 53.707937,
+          "longitude": 7.339854
+        },
+        {
+          "latitude": 53.709957,
+          "longitude": 7.343175
+        },
+        {
+          "latitude": 53.712213,
+          "longitude": 7.346483
+        },
+        {
+          "latitude": 53.716804,
+          "longitude": 7.349425
+        },
+        {
+          "latitude": 53.721831,
+          "longitude": 7.354875
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "watt_norden",
+          "name": "Norderneyer Wattfahrwasser",
+          "coordinateIndex": 23,
+          "chartDepthMeters": -0.9,
+          "isBottleneck": true,
+          "tideStationID": "111P",
+          "hwOffsetMinutes": 10
+        }
+      ]
+    },
+    {
+      "id": "baltrum_approach",
+      "name": "Zufahrt Baltrum (Baltrumer Balje)",
+      "fromNodeID": "jct_baltrum",
+      "toNodeID": "baltrum_harbor",
+      "distanceNm": 0.5205,
+      "maxCurrentKnots": 1.0,
+      "floodDirectionDegrees": 140.0,
+      "coordinates": [
+        {
+          "latitude": 53.721831,
+          "longitude": 7.354875
+        },
+        {
+          "latitude": 53.720264,
+          "longitude": 7.357723
+        },
+        {
+          "latitude": 53.7208,
+          "longitude": 7.3635
+        },
+        {
+          "latitude": 53.7229,
+          "longitude": 7.3669
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "baltrum_s",
+          "name": "Baltrum-Zufahrt",
+          "coordinateIndex": 2,
+          "chartDepthMeters": -0.4,
+          "isBottleneck": true,
+          "tideStationID": "784P",
+          "hwOffsetMinutes": 0
+        }
+      ]
+    },
+    {
+      "id": "baltrumer_wfw_accumer_ee",
+      "name": "Baltrumer Wattfahrwasser & Accumer Ee",
+      "fromNodeID": "jct_baltrum",
+      "toNodeID": "jct_langeoog",
+      "distanceNm": 6.2503,
+      "maxCurrentKnots": 0.5,
+      "floodDirectionDegrees": 95.0,
+      "coordinates": [
+        {
+          "latitude": 53.721831,
+          "longitude": 7.354875
+        },
+        {
+          "latitude": 53.719928,
+          "longitude": 7.357195
+        },
+        {
+          "latitude": 53.716475,
+          "longitude": 7.358817
+        },
+        {
+          "latitude": 53.713792,
+          "longitude": 7.361749
+        },
+        {
+          "latitude": 53.712202,
+          "longitude": 7.364058
+        },
+        {
+          "latitude": 53.710951,
+          "longitude": 7.368026
+        },
+        {
+          "latitude": 53.710273,
+          "longitude": 7.371567
+        },
+        {
+          "latitude": 53.709979,
+          "longitude": 7.374337
+        },
+        {
+          "latitude": 53.708271,
+          "longitude": 7.3758
+        },
+        {
+          "latitude": 53.705148,
+          "longitude": 7.378725
+        },
+        {
+          "latitude": 53.702277,
+          "longitude": 7.381979
+        },
+        {
+          "latitude": 53.701429,
+          "longitude": 7.385472
+        },
+        {
+          "latitude": 53.70132,
+          "longitude": 7.394167
+        },
+        {
+          "latitude": 53.700152,
+          "longitude": 7.40207
+        },
+        {
+          "latitude": 53.700691,
+          "longitude": 7.412253
+        },
+        {
+          "latitude": 53.704756,
+          "longitude": 7.421467
+        },
+        {
+          "latitude": 53.708639,
+          "longitude": 7.427564
+        },
+        {
+          "latitude": 53.709206,
+          "longitude": 7.429295
+        },
+        {
+          "latitude": 53.710325,
+          "longitude": 7.432029
+        },
+        {
+          "latitude": 53.711599,
+          "longitude": 7.436425
+        },
+        {
+          "latitude": 53.713792,
+          "longitude": 7.442289
+        },
+        {
+          "latitude": 53.718505,
+          "longitude": 7.450614
+        },
+        {
+          "latitude": 53.717657,
+          "longitude": 7.471366
+        },
+        {
+          "latitude": 53.718595,
+          "longitude": 7.478367
+        },
+        {
+          "latitude": 53.718814,
+          "longitude": 7.486977
+        },
+        {
+          "latitude": 53.7193,
+          "longitude": 7.5012
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "watt_dornum",
+          "name": "Baltrumer Wattfahrwasser",
+          "coordinateIndex": 13,
+          "chartDepthMeters": -1.5,
+          "isBottleneck": true,
+          "tideStationID": "784P",
+          "hwOffsetMinutes": 5
+        }
+      ]
+    },
+    {
+      "id": "langeoog_approach",
+      "name": "Zufahrt Langeoog",
+      "fromNodeID": "jct_langeoog",
+      "toNodeID": "langeoog_harbor",
+      "distanceNm": 0.6846,
+      "maxCurrentKnots": 0.8,
+      "floodDirectionDegrees": 170.0,
+      "coordinates": [
+        {
+          "latitude": 53.7193,
+          "longitude": 7.5012
+        },
+        {
+          "latitude": 53.724215,
+          "longitude": 7.502041
+        },
+        {
+          "latitude": 53.724568,
+          "longitude": 7.500639
+        },
+        {
+          "latitude": 53.724956,
+          "longitude": 7.499214
+        },
+        {
+          "latitude": 53.725638,
+          "longitude": 7.498097
+        },
+        {
+          "latitude": 53.726424,
+          "longitude": 7.497414
+        },
+        {
+          "latitude": 53.726955,
+          "longitude": 7.49831
+        },
+        {
+          "latitude": 53.727267,
+          "longitude": 7.498907
+        },
+        {
+          "latitude": 53.7263,
+          "longitude": 7.4968
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "langeoog_s",
+          "name": "Langeoog-Zufahrt",
+          "coordinateIndex": 3,
+          "chartDepthMeters": -0.5,
+          "isBottleneck": true,
+          "tideStationID": "781P",
+          "hwOffsetMinutes": 0
+        }
+      ]
+    },
+    {
+      "id": "langeooger_wfw_otzumer",
+      "name": "Langeooger Wattfahrwasser & Otzumer Balje",
+      "fromNodeID": "jct_langeoog",
+      "toNodeID": "jct_spiekeroog",
+      "distanceNm": 8.209,
+      "maxCurrentKnots": 0.5,
+      "floodDirectionDegrees": 80.0,
+      "coordinates": [
+        {
+          "latitude": 53.7193,
+          "longitude": 7.5012
+        },
+        {
+          "latitude": 53.724951,
+          "longitude": 7.512282
+        },
+        {
+          "latitude": 53.728783,
+          "longitude": 7.523052
+        },
+        {
+          "latitude": 53.727572,
+          "longitude": 7.537221
+        },
+        {
+          "latitude": 53.724616,
+          "longitude": 7.550626
+        },
+        {
+          "latitude": 53.724999,
+          "longitude": 7.57134
+        },
+        {
+          "latitude": 53.724932,
+          "longitude": 7.574147
+        },
+        {
+          "latitude": 53.726535,
+          "longitude": 7.57814
+        },
+        {
+          "latitude": 53.727617,
+          "longitude": 7.583889
+        },
+        {
+          "latitude": 53.729835,
+          "longitude": 7.586831
+        },
+        {
+          "latitude": 53.730471,
+          "longitude": 7.589397
+        },
+        {
+          "latitude": 53.730382,
+          "longitude": 7.59645
+        },
+        {
+          "latitude": 53.730166,
+          "longitude": 7.603433
+        },
+        {
+          "latitude": 53.731038,
+          "longitude": 7.610397
+        },
+        {
+          "latitude": 53.731272,
+          "longitude": 7.615782
+        },
+        {
+          "latitude": 53.733034,
+          "longitude": 7.622418
+        },
+        {
+          "latitude": 53.735726,
+          "longitude": 7.629252
+        },
+        {
+          "latitude": 53.742007,
+          "longitude": 7.633357
+        },
+        {
+          "latitude": 53.746333,
+          "longitude": 7.63641
+        },
+        {
+          "latitude": 53.750344,
+          "longitude": 7.640371
+        },
+        {
+          "latitude": 53.753708,
+          "longitude": 7.645213
+        },
+        {
+          "latitude": 53.7587,
+          "longitude": 7.6473
+        },
+        {
+          "latitude": 53.756002,
+          "longitude": 7.654404
+        },
+        {
+          "latitude": 53.749947,
+          "longitude": 7.666688
+        },
+        {
+          "latitude": 53.747426,
+          "longitude": 7.689868
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "watt_bensersiel",
+          "name": "Langeooger Wattfahrwasser",
+          "coordinateIndex": 11,
+          "chartDepthMeters": -1.3,
+          "isBottleneck": true,
+          "tideStationID": "781P",
+          "hwOffsetMinutes": 10
+        }
+      ]
+    },
+    {
+      "id": "spiekeroog_approach",
+      "name": "Zufahrt Spiekeroog",
+      "fromNodeID": "jct_spiekeroog",
+      "toNodeID": "spiekeroog_harbor",
+      "distanceNm": 1.007,
+      "maxCurrentKnots": 0.8,
+      "floodDirectionDegrees": 160.0,
+      "coordinates": [
+        {
+          "latitude": 53.747426,
+          "longitude": 7.689868
+        },
+        {
+          "latitude": 53.749292,
+          "longitude": 7.689608
+        },
+        {
+          "latitude": 53.750514,
+          "longitude": 7.688391
+        },
+        {
+          "latitude": 53.751946,
+          "longitude": 7.689477
+        },
+        {
+          "latitude": 53.754913,
+          "longitude": 7.691837
+        },
+        {
+          "latitude": 53.758498,
+          "longitude": 7.693775
+        },
+        {
+          "latitude": 53.761521,
+          "longitude": 7.695503
+        },
+        {
+          "latitude": 53.7632,
+          "longitude": 7.6955
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "spiekeroog_s",
+          "name": "Spiekeroog-Zufahrt",
+          "coordinateIndex": 4,
+          "chartDepthMeters": -0.8,
+          "isBottleneck": true,
+          "tideStationID": "779P",
+          "hwOffsetMinutes": 0
+        }
+      ]
+    },
+    {
+      "id": "spiekerooger_wfw_alte_harle",
+      "name": "Spiekerooger Wattfahrwasser & Alte Harle",
+      "fromNodeID": "jct_spiekeroog",
+      "toNodeID": "jct_wangerooge",
+      "distanceNm": 9.0024,
+      "maxCurrentKnots": 0.5,
+      "floodDirectionDegrees": 75.0,
+      "coordinates": [
+        {
+          "latitude": 53.747426,
+          "longitude": 7.689868
+        },
+        {
+          "latitude": 53.742983,
+          "longitude": 7.696222
+        },
+        {
+          "latitude": 53.738083,
+          "longitude": 7.701122
+        },
+        {
+          "latitude": 53.729316,
+          "longitude": 7.708009
+        },
+        {
+          "latitude": 53.726067,
+          "longitude": 7.712915
+        },
+        {
+          "latitude": 53.723231,
+          "longitude": 7.725011
+        },
+        {
+          "latitude": 53.724914,
+          "longitude": 7.73604
+        },
+        {
+          "latitude": 53.727525,
+          "longitude": 7.744863
+        },
+        {
+          "latitude": 53.729882,
+          "longitude": 7.750941
+        },
+        {
+          "latitude": 53.731799,
+          "longitude": 7.757532
+        },
+        {
+          "latitude": 53.733022,
+          "longitude": 7.764483
+        },
+        {
+          "latitude": 53.736921,
+          "longitude": 7.768412
+        },
+        {
+          "latitude": 53.736829,
+          "longitude": 7.769074
+        },
+        {
+          "latitude": 53.739224,
+          "longitude": 7.773681
+        },
+        {
+          "latitude": 53.741061,
+          "longitude": 7.778797
+        },
+        {
+          "latitude": 53.740963,
+          "longitude": 7.784456
+        },
+        {
+          "latitude": 53.743774,
+          "longitude": 7.790665
+        },
+        {
+          "latitude": 53.745086,
+          "longitude": 7.798141
+        },
+        {
+          "latitude": 53.747716,
+          "longitude": 7.804459
+        },
+        {
+          "latitude": 53.749951,
+          "longitude": 7.805217
+        },
+        {
+          "latitude": 53.753361,
+          "longitude": 7.807878
+        },
+        {
+          "latitude": 53.754653,
+          "longitude": 7.80976
+        },
+        {
+          "latitude": 53.755415,
+          "longitude": 7.81245
+        },
+        {
+          "latitude": 53.756463,
+          "longitude": 7.815018
+        },
+        {
+          "latitude": 53.757169,
+          "longitude": 7.817092
+        },
+        {
+          "latitude": 53.758313,
+          "longitude": 7.819122
+        },
+        {
+          "latitude": 53.760645,
+          "longitude": 7.824839
+        },
+        {
+          "latitude": 53.764963,
+          "longitude": 7.824804
+        },
+        {
+          "latitude": 53.767864,
+          "longitude": 7.824288
+        },
+        {
+          "latitude": 53.771348,
+          "longitude": 7.824921
+        },
+        {
+          "latitude": 53.774826,
+          "longitude": 7.824353
+        },
+        {
+          "latitude": 53.778132,
+          "longitude": 7.826826
+        },
+        {
+          "latitude": 53.772487,
+          "longitude": 7.833748
+        },
+        {
+          "latitude": 53.768944,
+          "longitude": 7.840584
+        },
+        {
+          "latitude": 53.770114,
+          "longitude": 7.846056
+        },
+        {
+          "latitude": 53.769653,
+          "longitude": 7.85493
+        },
+        {
+          "latitude": 53.769605,
+          "longitude": 7.862559
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "watt_neuharling",
+          "name": "Spiekerooger Wattfahrwasser",
+          "coordinateIndex": 16,
+          "chartDepthMeters": -1.1,
+          "isBottleneck": true,
+          "tideStationID": "779P",
+          "hwOffsetMinutes": 10
+        },
+        {
+          "id": "watt_harlesiel",
+          "name": "Alte Harle Wattfahrwasser",
+          "coordinateIndex": 29,
+          "chartDepthMeters": -0.2,
+          "isBottleneck": true,
+          "tideStationID": "777P",
+          "hwOffsetMinutes": -5
+        }
+      ]
+    },
+    {
+      "id": "wangerooge_approach",
+      "name": "Zufahrt Wangerooge Westanleger",
+      "fromNodeID": "jct_wangerooge",
+      "toNodeID": "wangerooge_harbor",
+      "distanceNm": 0.4251,
+      "maxCurrentKnots": 1.0,
+      "floodDirectionDegrees": 155.0,
+      "coordinates": [
+        {
+          "latitude": 53.769605,
+          "longitude": 7.862559
+        },
+        {
+          "latitude": 53.770594,
+          "longitude": 7.865184
+        },
+        {
+          "latitude": 53.773286,
+          "longitude": 7.866953
+        },
+        {
+          "latitude": 53.7755,
+          "longitude": 7.8683
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "wangerooge_s",
+          "name": "Zufahrt Wangerooge Westanleger",
+          "coordinateIndex": 2,
+          "chartDepthMeters": 0.6,
+          "isBottleneck": false,
+          "tideStationID": "777P",
+          "hwOffsetMinutes": 0
+        }
+      ]
+    },
+    {
+      "id": "borkum_north_osterems",
+      "name": "Westerems & Osterems (Außenrum um Borkum)",
+      "fromNodeID": "jct_ems_fischerbalje",
+      "toNodeID": "jct_osterems_borkum",
+      "distanceNm": 13.1129,
+      "maxCurrentKnots": 1.8,
+      "floodDirectionDegrees": 110.0,
+      "coordinates": [
+        {
+          "latitude": 53.554685,
+          "longitude": 6.685222
+        },
+        {
+          "latitude": 53.5685,
+          "longitude": 6.652
+        },
+        {
+          "latitude": 53.5818,
+          "longitude": 6.625
+        },
+        {
+          "latitude": 53.596,
+          "longitude": 6.612
+        },
+        {
+          "latitude": 53.614,
+          "longitude": 6.613
+        },
+        {
+          "latitude": 53.627,
+          "longitude": 6.63
+        },
+        {
+          "latitude": 53.635,
+          "longitude": 6.656
+        },
+        {
+          "latitude": 53.637242,
+          "longitude": 6.683083
+        },
+        {
+          "latitude": 53.627283,
+          "longitude": 6.711958
+        },
+        {
+          "latitude": 53.624933,
+          "longitude": 6.754583
+        },
+        {
+          "latitude": 53.623275,
+          "longitude": 6.786175
+        },
+        {
+          "latitude": 53.620925,
+          "longitude": 6.8286
+        }
+      ],
+      "checkpoints": []
+    }
+  ]
+}

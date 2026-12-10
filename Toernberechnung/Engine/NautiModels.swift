@@ -215,46 +215,32 @@ struct NautiInferenceRequest: Equatable, Sendable {
         self.requestedAt = requestedAt
     }
 
-    /// Zeichenlimits sind vorsichtige Schätzwerte und keine Tokenzahlen. Sie lassen
-    /// Platz für Systemanweisungen, das Aktionsschema und die Antwort. Die neueste Frage
-    /// bleibt vollständig, da beim Kürzen wichtige Angaben verloren gehen könnten.
-    func preparedForLocalModel(historyCharacterLimit: Int = 1_200) throws -> NautiInferenceRequest {
+    /// Das Backend budgetiert den Kontext zusammen mit seinen Anweisungen und dem
+    /// Antwortschema. Hier wird die aktuelle Frage nur validiert, niemals gekürzt.
+    func preparedForLocalModel() throws -> NautiInferenceRequest {
         guard let latestIndex = messages.lastIndex(where: { $0.role == .user }) else {
             throw LocalAIInferenceError.generationFailed
         }
-        let latest = messages[latestIndex]
-        guard latest.text.count <= 2_000 else {
-            throw LocalAIInferenceError.contextTooLarge
+        guard !messages[latestIndex].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw LocalAIInferenceError.generationFailed
         }
-        var remaining = max(0, historyCharacterLimit)
-        var history: [NautiConversationMessage] = []
-        for message in messages[..<latestIndex].suffix(4).reversed() {
-            // Zusammenhängende Folge der neuesten vollständigen Nachrichten behalten, keine Fragmente.
-            guard message.text.count <= remaining else { break }
-            history.append(message)
-            remaining -= message.text.count
-        }
-        return NautiInferenceRequest(messages: history.reversed() + [latest], requestedAt: requestedAt)
+        return NautiInferenceRequest(messages: Array(messages[...latestIndex]), requestedAt: requestedAt)
     }
 
-    func limited(maxMessages: Int = 12, maxCharacters: Int = 8_000) -> NautiInferenceRequest {
-        guard maxMessages > 0, maxCharacters > 0 else {
-            return NautiInferenceRequest(messages: [], requestedAt: requestedAt)
+    func withoutHistory() -> NautiInferenceRequest {
+        let latest = messages.last(where: { $0.role == .user })
+        return NautiInferenceRequest(messages: latest.map { [$0] } ?? [], requestedAt: requestedAt)
+    }
+
+    /// Entfernt eine vollständige ältere Gesprächsrunde samt etwaiger Begrüßung.
+    /// Die zusammenhängenden neuesten Runden und die aktuelle Frage bleiben erhalten.
+    func droppingOldestConversationRound() -> NautiInferenceRequest {
+        guard let latestIndex = messages.lastIndex(where: { $0.role == .user }),
+              let oldestUserIndex = messages[..<latestIndex].firstIndex(where: { $0.role == .user }),
+              let nextUserIndex = messages[(oldestUserIndex + 1)...latestIndex].firstIndex(where: { $0.role == .user }) else {
+            return withoutHistory()
         }
-
-        var remainingCharacters = maxCharacters
-        var retained: [NautiConversationMessage] = []
-
-        for message in messages.suffix(maxMessages).reversed() where remainingCharacters > 0 {
-            let normalized = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !normalized.isEmpty else { continue }
-
-            let text = String(normalized.prefix(remainingCharacters))
-            retained.append(NautiConversationMessage(role: message.role, text: text))
-            remainingCharacters -= text.count
-        }
-
-        return NautiInferenceRequest(messages: retained.reversed(), requestedAt: requestedAt)
+        return NautiInferenceRequest(messages: Array(messages[nextUserIndex...latestIndex]), requestedAt: requestedAt)
     }
 }
 
@@ -351,8 +337,11 @@ enum LocalAIInferenceError: LocalizedError, Equatable, Sendable {
     case cancelled
     case contextTooLarge
     case guardrailViolation
+    case refusal
     case assetsUnavailable
     case unsupportedLanguage
+    case unsupportedCapability
+    case timedOut
     case invalidGeneratedAction(String)
     case generationFailed
 
@@ -363,8 +352,11 @@ enum LocalAIInferenceError: LocalizedError, Equatable, Sendable {
         case .cancelled: return "Die lokale Antwort wurde abgebrochen."
         case .contextTooLarge: return "Die Anfrage passt nicht in den lokalen Modellkontext. Bitte formuliere sie kürzer und nenne die wichtigen Angaben direkt oder teile sie in einzelne Fragen auf."
         case .guardrailViolation: return "Nauti kann diese Anfrage aus Sicherheitsgründen nicht beantworten."
+        case .refusal: return "Das lokale Sprachmodell hat eine Antwort auf diese Anfrage abgelehnt. Versuche, die Frage anders zu formulieren."
         case .assetsUnavailable: return "Das lokale Sprachmodell ist momentan nicht einsatzbereit."
         case .unsupportedLanguage: return "Das lokale Sprachmodell unterstützt diese Sprache nicht."
+        case .unsupportedCapability: return "Das lokale Sprachmodell unterstützt diese Funktion nicht."
+        case .timedOut: return "Das lokale Sprachmodell hat nicht rechtzeitig geantwortet. Versuche es erneut."
         case .invalidGeneratedAction(let question): return question
         case .generationFailed: return "Nauti konnte lokal keine Antwort erzeugen. Versuche es erneut."
         }
@@ -455,8 +447,10 @@ final class AIAccessController {
         }
     }
 
-    func refresh() async {
+    @discardableResult
+    func refresh() async -> AIAccessState {
         localAvailability = await inferenceClient.availability()
+        return state
     }
 }
 

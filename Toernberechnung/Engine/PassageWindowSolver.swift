@@ -25,6 +25,7 @@ struct PassageWindowSolver {
         var routeWindows: [PassageWindowScanner.Window] = []
         var missingWaypointNames: [String] = []
         var hasCoverageGaps: Bool = false
+        var tidalPhaseLabel: String? = nil
         var limiting: BottleneckWindow? {
             bottlenecks.min { ($0.plannedClearanceMeters ?? -.infinity) < ($1.plannedClearanceMeters ?? -.infinity) }
         }
@@ -92,10 +93,18 @@ struct PassageWindowSolver {
         var contexts = resolved.compactMap { $0 }
         if tideDataProvider.usesForecastWaterLevels {
             let models = route.legs.indices.map { index in
-                TidalPassageLeg(distanceNm: route.legs[index].distanceNm,
-                    speedKnots: route.legs[index].speedThroughWaterKnots,
-                    courseDegrees: TidalPassageLeg.course(from: route.waypoints[index], to: route.waypoints[index + 1]),
-                    events: contexts[index].forecastEvents)
+                let leg = route.legs[index]
+                let course = leg.courseDegrees
+                    ?? TidalPassageLeg.course(from: route.waypoints[index], to: route.waypoints[index + 1])
+                return TidalPassageLeg(
+                    distanceNm: leg.distanceNm,
+                    speedKnots: leg.speedThroughWaterKnots,
+                    courseDegrees: course,
+                    events: contexts[index].forecastEvents,
+                    maxCurrentKnots: leg.maxTidalCurrentKnots ?? 1.0,
+                    floodDirectionDegrees: leg.floodDirectionDegrees ?? 90,
+                    manualCurrentKnots: leg.tidalCurrentKnots != 0 ? leg.tidalCurrentKnots : nil
+                )
             }
             for index in contexts.indices { contexts[index].tidalTravelLegs = Array(models.prefix(index)) }
         }
@@ -128,8 +137,30 @@ struct PassageWindowSolver {
                 quality: context.quality(at: arrival)
             )
         }
+        let resolvedPhaseLabel = Self.resolveTidalPhaseLabel(from: contexts, around: anchor)
         return Solution(routeWindow: clampedSelected, bottlenecks: bottlenecks, hasInvalidLeg: false,
-                        routeWindows: pieces, hasCoverageGaps: hasGaps)
+                        routeWindows: pieces, hasCoverageGaps: hasGaps, tidalPhaseLabel: resolvedPhaseLabel)
+    }
+
+    static func resolveTidalPhaseLabel(from contexts: [WaypointTideContext], around date: Date) -> String? {
+        let phasedEvents = contexts.flatMap(\.forecastEvents).filter { $0.phase != nil }
+        guard let nearest = phasedEvents.min(by: {
+            abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date))
+        }), let phase = nearest.phase else { return nil }
+        return formatTidalPhase(phase)
+    }
+
+    static func formatTidalPhase(_ raw: String) -> String? {
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() {
+        case "SP", "SPRING", "SPRINGTIDE":
+            return "Springtide (Sp)"
+        case "MT", "MITTEL", "MITTELTIDE":
+            return "Mitteltide (Mt)"
+        case "NP", "NIPP", "NIPPTIDE":
+            return "Nipptide (Np)"
+        default:
+            return nil
+        }
     }
 
     private func selectRelevantWindow(
@@ -225,7 +256,8 @@ struct PassageWindowSolver {
             bottleneckName: context.name, waterLevelQuality: quality,
             waterLevelDetail: Self.detail(for: quality),
             recommendedDeparture: departure, recommendedClearanceMeters: values[limiting],
-            bottleneckArrival: arrival, bottleneckDepthDetail: context.depthSourceDescription
+            bottleneckArrival: arrival, bottleneckDepthDetail: context.depthSourceDescription,
+            bottleneckDepthURL: context.depthSourceURL
         )
     }
 
@@ -236,7 +268,8 @@ struct PassageWindowSolver {
                      bottleneckName: best.bottleneckName, waterLevelQuality: quality,
                      waterLevelDetail: Self.detail(for: quality),
                      recommendedDeparture: best.recommendedDeparture, recommendedClearanceMeters: best.recommendedClearanceMeters,
-                     bottleneckArrival: best.bottleneckArrival, bottleneckDepthDetail: best.bottleneckDepthDetail)
+                     bottleneckArrival: best.bottleneckArrival, bottleneckDepthDetail: best.bottleneckDepthDetail,
+                     bottleneckDepthURL: best.bottleneckDepthURL)
     }
 
     static func worstQuality(_ first: WaterLevelCorrectionQuality, _ second: WaterLevelCorrectionQuality) -> WaterLevelCorrectionQuality {

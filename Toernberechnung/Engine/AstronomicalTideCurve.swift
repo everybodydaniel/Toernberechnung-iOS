@@ -93,15 +93,42 @@ struct ContinuousTwelfthsStrategy: TidalHeightStrategy {
     }
 }
 
-/// Berechnet die Fahrzeit eines Streckenabschnitts mit einem vereinfachten Strömungsmodell.
-/// Die Gezeitenströmung wirkt mit bis zu 2,5 kn auf der Ost-West-Achse.
+/// Berechnet die Fahrzeit eines Streckenabschnitts mit revierrealistischem Strömungsmodell.
+/// Ein ausdrücklich gesetzter manueller Tidestrom (`manualCurrentKnots`) hat stets Vorrang
+/// (`SOG = FdW + Strom`). Andernfalls wirkt das Stromprofil der Fahrwasser-Kante
+/// (`maxCurrentKnots` entlang `floodDirectionDegrees` bei Flut bzw. Gegenrichtung bei Ebbe).
 struct TidalPassageLeg: Equatable {
     let distanceNm: Double
     let speedKnots: Double
     let courseDegrees: Double
     let events: [TideEvent]
+    let maxCurrentKnots: Double
+    let floodDirectionDegrees: Double
+    let manualCurrentKnots: Double?
+
+    init(
+        distanceNm: Double,
+        speedKnots: Double,
+        courseDegrees: Double,
+        events: [TideEvent],
+        maxCurrentKnots: Double = 2.5,
+        floodDirectionDegrees: Double = 90,
+        manualCurrentKnots: Double? = nil
+    ) {
+        self.distanceNm = distanceNm
+        self.speedKnots = speedKnots
+        self.courseDegrees = courseDegrees
+        self.events = events
+        self.maxCurrentKnots = max(0, maxCurrentKnots)
+        self.floodDirectionDegrees = floodDirectionDegrees
+        self.manualCurrentKnots = manualCurrentKnots
+    }
 
     func speedOverGround(at time: Date) -> Double {
+        if let manualCurrentKnots {
+            return max(0, speedKnots + manualCurrentKnots)
+        }
+        guard maxCurrentKnots > 0 else { return speedKnots }
         guard let next = events.firstIndex(where: { $0.currentTimestampIsISO8601 && $0.time > time }), next > 0 else { return speedKnots }
         let before = events[next - 1], after = events[next]
         guard before.currentTimestampIsISO8601 else { return speedKnots }
@@ -110,8 +137,9 @@ struct TidalPassageLeg: Equatable {
         let total = durationMinutes.rounded(.towardZero)
         guard total > 0 else { return speedKnots }
         let phase = elapsedMinutes.rounded(.towardZero) / total
-        let drift = 2.5 * sin(phase * .pi)
-        let direction: Double = after.type.localizedCaseInsensitiveContains("HW") ? 90 : 270
+        let drift = maxCurrentKnots * sin(phase * .pi)
+        let ebbDirection = (floodDirectionDegrees + 180).truncatingRemainder(dividingBy: 360)
+        let direction: Double = after.type.localizedCaseInsensitiveContains("HW") ? floodDirectionDegrees : ebbDirection
         let radians = Double.pi / 180
         let curX = drift * cos(direction * radians), curY = drift * sin(direction * radians)
         let coefficient = -2 * (cos(courseDegrees * radians) * curX + sin(courseDegrees * radians) * curY)

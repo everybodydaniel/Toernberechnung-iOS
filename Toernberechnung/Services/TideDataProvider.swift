@@ -103,7 +103,10 @@ final class BSHTideDataProvider: TideDataProvider {
     func routeEvents(for waypoint: RouteWaypoint, covering span: ClosedRange<Date>) async throws -> [TideEvent] {
         guard let latitude = waypoint.latitude, let longitude = waypoint.longitude else { return [] }
         return try await BSHPassageForecastStore.shared.events(
-            latitude: latitude, longitude: longitude, covering: span
+            stationID: waypoint.tidalReferenceStationID,
+            latitude: latitude,
+            longitude: longitude,
+            covering: span
         )
     }
     func tidalEvents(for stationID: String, covering span: ClosedRange<Date>) async throws -> [TideEvent] {
@@ -286,14 +289,52 @@ actor BSHPassageForecastStore {
     private var pending: Task<[Station], Error>?
 
     func events(latitude: Double, longitude: Double, covering span: ClosedRange<Date>) async throws -> [TideEvent] {
+        try await events(stationID: nil, latitude: latitude, longitude: longitude, covering: span)
+    }
+
+    func events(
+        stationID: String?,
+        latitude: Double,
+        longitude: Double,
+        covering span: ClosedRange<Date>
+    ) async throws -> [TideEvent] {
         let stations = try await snapshot()
-        guard let station = stations.min(by: {
-            Self.distance(latitude, longitude, $0.latitude, $0.longitude)
-                < Self.distance(latitude, longitude, $1.latitude, $1.longitude)
-        }) else { return [] }
-        let gauge = BSHTideStationCatalog.stations.first(where: {
-            $0.name.localizedCaseInsensitiveCompare(station.gaugeName) == .orderedSame
-        })
+        let selectedStation: Station? = {
+            if let stationID, !stationID.isEmpty {
+                let referenceGauge = BSHTideStationCatalog.station(id: stationID)
+                let comparisonGauge = BSHTideStationCatalog.requiredComparisonStation(for: stationID)
+                let preferredGauges = [referenceGauge, comparisonGauge].compactMap { $0 }
+                for preferred in preferredGauges {
+                    if let exact = stations.first(where: {
+                        !$0.events.isEmpty && (
+                            $0.gaugeName.localizedCaseInsensitiveCompare(preferred.name) == .orderedSame
+                            || $0.name.localizedCaseInsensitiveCompare(preferred.name) == .orderedSame
+                        )
+                    }) {
+                        return exact
+                    }
+                }
+                if let targetCoord = (referenceGauge ?? comparisonGauge)?.coordinate,
+                   let nearestToRef = stations
+                    .filter({ !$0.events.isEmpty })
+                    .min(by: {
+                        Self.distance(targetCoord.latitude, targetCoord.longitude, $0.latitude, $0.longitude)
+                            < Self.distance(targetCoord.latitude, targetCoord.longitude, $1.latitude, $1.longitude)
+                    }),
+                   Self.distance(targetCoord.latitude, targetCoord.longitude, nearestToRef.latitude, nearestToRef.longitude) <= 25 {
+                    return nearestToRef
+                }
+            }
+            return stations.min(by: {
+                Self.distance(latitude, longitude, $0.latitude, $0.longitude)
+                    < Self.distance(latitude, longitude, $1.latitude, $1.longitude)
+            })
+        }()
+        guard let station = selectedStation else { return [] }
+        let gauge = (stationID.flatMap { BSHTideStationCatalog.station(id: $0) })
+            ?? BSHTideStationCatalog.stations.first(where: {
+                $0.name.localizedCaseInsensitiveCompare(station.gaugeName) == .orderedSame
+            })
         let reference = if let gauge {
             try? await BSHTideService.shared.reference(for: gauge.id, around: span.lowerBound)
         } else {
@@ -308,6 +349,7 @@ actor BSHPassageForecastStore {
                                       type: event.type, phase: event.phase)
                 converted.currentTimestampIsISO8601 = event.currentTimestampIsISO8601
                 converted.usesAstronomicalPrediction = event.usesAstronomicalPrediction
+                converted.surgeMeters = event.surgeMeters
             }
             return converted
         }
@@ -318,6 +360,21 @@ actor BSHPassageForecastStore {
 
     static func combined(forecast: [TideEvent], calendar: [TideEvent]) -> [TideEvent] {
         guard let first = forecast.first?.time, let last = forecast.last?.time else { return forecast }
+        let enrichedForecast: [TideEvent] = forecast.map { event in
+            guard event.phase == nil else { return event }
+            let matched = calendar.min { lhs, rhs in
+                abs(lhs.time.timeIntervalSince(event.time)) < abs(rhs.time.timeIntervalSince(event.time))
+            }
+            guard let matched, abs(matched.time.timeIntervalSince(event.time)) <= 45 * 60,
+                  let phase = matched.phase else {
+                return event
+            }
+            var copy = TideEvent(time: event.time, heightMeters: event.heightMeters, type: event.type, phase: phase)
+            copy.currentTimestampIsISO8601 = event.currentTimestampIsISO8601
+            copy.usesAstronomicalPrediction = event.usesAstronomicalPrediction
+            copy.surgeMeters = event.surgeMeters
+            return copy
+        }
         let adjacent = calendar.filter { $0.heightMeters != nil && ($0.time < first || $0.time > last) }
             .map { event -> TideEvent in
                 var predicted = event
@@ -325,7 +382,7 @@ actor BSHPassageForecastStore {
                 predicted.currentTimestampIsISO8601 = false
                 return predicted
             }
-        return (forecast + adjacent).sorted { $0.time < $1.time }
+        return (enrichedForecast + adjacent).sorted { $0.time < $1.time }
     }
 
     private func snapshot() async throws -> [Station] {
@@ -360,12 +417,16 @@ actor BSHPassageForecastStore {
             let datum = number(properties["chartdatum_relative_to_gaugezero"]).map { $0 / 100 }
             let events = (properties["high_water_low_water"] as? [[String: Any]] ?? []).compactMap { raw -> TideEvent? in
                 let forecast = number(raw["forecast_value"])
-                guard let height = forecast ?? number(raw["tidal_prediction_value"]), height.isFinite,
+                let prediction = number(raw["tidal_prediction_value"])
+                guard let height = forecast ?? prediction, height.isFinite,
                       let timestamp = raw["event_timestamp"] as? String,
                       let time = BSHDateParser.date(from: timestamp),
                       let type = raw["event"] as? String else { return nil }
                 var event = TideEvent(time: time, heightMeters: height / 100 - (datum ?? 0), type: type, phase: nil)
                 event.usesAstronomicalPrediction = forecast == nil
+                if let forecast, let prediction, forecast.isFinite, prediction.isFinite {
+                    event.surgeMeters = (forecast - prediction) / 100.0
+                }
                 // Die Strömungsberechnung verwendet nur ISO-8601-Zeitstempel mit Zeitzonenangabe.
                 // Zeitstempel mit Leerzeichen bleiben dafür ausgeschlossen.
                 event.currentTimestampIsISO8601 = timestamp.contains("T") &&

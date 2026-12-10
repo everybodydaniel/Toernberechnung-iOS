@@ -47,6 +47,10 @@ final class ActiveVoyageManager {
     private(set) var activeRoute: RoutePlan?
     private(set) var userWaypointIDs: [UUID] = []
     private(set) var latestWeatherSnapshot: MaritimeWeatherSnapshot?
+    private var plannedCalculationResult: RouteCalculationResult?
+    private var plannedBoatDraftMeters: Double = 0
+    private var plannedWaterLevelCorrectionMeters: Double?
+    private var plannedTidalPhaseLabel: String = ""
 
     /// Berechnet die bisherige Dauer mit `Date()`. Der Wert bleibt auch
     /// nach längeren Unterbrechungen der App korrekt.
@@ -83,13 +87,21 @@ final class ActiveVoyageManager {
     func startVoyage(
         route: RoutePlan,
         userWaypointIDs: [UUID],
-        plannedSpeedKnots: Double
+        plannedSpeedKnots: Double,
+        calculationResult: RouteCalculationResult? = nil,
+        boatDraftMeters: Double = 0,
+        waterLevelCorrectionMeters: Double? = nil,
+        tidalPhaseLabel: String = ""
     ) {
         guard !isVoyageActive else { return }
 
         // Sitzungszustand zurücksetzen.
         activeRoute = route
         self.userWaypointIDs = userWaypointIDs
+        plannedCalculationResult = calculationResult
+        plannedBoatDraftMeters = boatDraftMeters
+        plannedWaterLevelCorrectionMeters = waterLevelCorrectionMeters
+        plannedTidalPhaseLabel = tidalPhaseLabel
         voyageStartTime = Date()
         voyageEndTime = nil
         totalDistanceNm = 0
@@ -148,6 +160,33 @@ final class ActiveVoyageManager {
             ? plannedDistanceNm(route)
             : 0
 
+        let governingWP = plannedCalculationResult?.waypointResults.min {
+            ($0.clearanceUnderKeelWuKMeters ?? .infinity) < ($1.clearanceUnderKeelWuKMeters ?? .infinity)
+        }
+        let savedFmW = plannedCalculationResult?.waypointResults.compactMap(\.missingWaterFmWMeters).max() ?? 0
+        let savedWT = governingWP?.availableWaterDepthWTMeters
+            ?? plannedCalculationResult?.waypointResults.compactMap(\.availableWaterDepthWTMeters).min() ?? 0
+        let savedWuK = plannedCalculationResult?.worstClearanceUnderKeel ?? 0
+        let savedSnapshots = plannedCalculationResult.map {
+            LogbookWaypointSnapshot.encode(LogbookWaypointSnapshot.build(from: $0))
+        } ?? ""
+        let savedCorrection = plannedWaterLevelCorrectionMeters
+            ?? governingWP?.forecastSurgeMeters
+            ?? plannedCalculationResult?.waypointResults.compactMap(\.forecastSurgeMeters).first
+            ?? governingWP?.bshWaterLevelCorrectionMeters
+            ?? route.bshWaterLevelCorrectionMeters
+        let resolvedTideSummary: String = {
+            if !tideSummary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return tideSummary
+            }
+            if let wp = governingWP ?? plannedCalculationResult?.waypointResults.first,
+               let hw = wp.relevantHighWaterTime {
+                let hwTime = AppDateFormatters.hourMinute.string(from: hw)
+                return "HW \(wp.waypoint.tidalReferenceStation) \(hwTime) Uhr"
+            }
+            return ""
+        }()
+
         let record = CalculationRecord(
             routeTitle: route.routeName,
             startName: route.waypoints.first?.name ?? "",
@@ -156,9 +195,9 @@ final class ActiveVoyageManager {
             arrivalAt: end,
             distanceNM: plannedDistance,
             status: "Fahrt abgeschlossen",
-            fmw: 0, wt: 0, wuk: 0,
+            fmw: savedFmW, wt: savedWT, wuk: savedWuK,
             weatherSummary: weatherSummary,
-            tideSummary: tideSummary,
+            tideSummary: resolvedTideSummary,
             crewSummary: crewSummary,
             notes: voyageNotes(durationSeconds: durationSeconds),
             createdAt: Date(),
@@ -167,7 +206,11 @@ final class ActiveVoyageManager {
             averageSOGKnots: averageSOGKnots,
             maxSOGKnots: maxSOGKnots,
             voyageDurationSeconds: durationSeconds,
-            breadcrumbJSON: encodeBreadcrumbs(breadcrumbs)
+            breadcrumbJSON: encodeBreadcrumbs(breadcrumbs),
+            boatDraftMeters: plannedBoatDraftMeters,
+            waterLevelCorrectionMeters: savedCorrection,
+            tidalPhaseLabel: plannedTidalPhaseLabel,
+            waypointSnapshotJSON: savedSnapshots
         )
         modelContext.insert(record)
         try? modelContext.save()
@@ -288,6 +331,10 @@ final class ActiveVoyageManager {
         voyageStartTime = nil
         activeRoute = nil
         userWaypointIDs.removeAll()
+        plannedCalculationResult = nil
+        plannedBoatDraftMeters = 0
+        plannedWaterLevelCorrectionMeters = nil
+        plannedTidalPhaseLabel = ""
         lastLocation = nil
         latestWeatherSnapshot = nil
         currentWeatherArea = nil
@@ -310,10 +357,11 @@ final class ActiveVoyageManager {
     }
 
     private func plannedDistanceNm(_ route: RoutePlan) -> Double {
-        let coords = route.waypoints.compactMap { wp -> CLLocationCoordinate2D? in
-            guard let lat = wp.latitude, let lon = wp.longitude else { return nil }
-            return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        let legSum = route.legs.reduce(0.0) { $0 + max(0, $1.distanceNm) }
+        if legSum > 0 {
+            return legSum
         }
+        let coords = route.trackCoordinates
         guard coords.count >= 2 else { return 0 }
         var metres: Double = 0
         for i in 0 ..< coords.count - 1 {

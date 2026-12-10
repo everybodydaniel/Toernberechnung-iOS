@@ -67,6 +67,26 @@ final class NautiSpeechUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "Plane einen Törn")
     }
 
+    // Prüft den vollständigen Sendeweg der Oberfläche mit dem echten Systemmodell.
+    func testFreeTextConversationWithLocalModel() throws {
+        guard ProcessInfo.processInfo.environment["RUN_NAUTI_MODEL_TESTS"] == "1" else {
+            throw XCTSkip("Den echten Chat-Oberflächentest gezielt mit RUN_NAUTI_MODEL_TESTS=1 starten.")
+        }
+        let app = openChat(mode: "")
+        let draft = app.textViews["NautiMessageDraft"]
+        let field = draft.exists ? draft : app.textFields["NautiMessageDraft"]
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        field.tap()
+        field.typeText("Was ist 17 plus 25? Antworte nur mit der Zahl.")
+        app.buttons["NautiSendButton"].tap()
+        let answer = app.staticTexts.matching(NSPredicate(format: "label == %@", "42")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 45), "Nauti muss die allgemeine Frage im Chat selbst beantworten.")
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Freier lokaler Nauti-Chat"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
     // Der Gerätetest benötigt eine echte Testphrase und wird nur ausdrücklich gestartet.
     func testLocalSpeechOnConnectedDevice() throws {
         #if targetEnvironment(simulator)

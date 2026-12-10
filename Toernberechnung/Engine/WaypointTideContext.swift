@@ -32,9 +32,12 @@ struct WaypointTideContext: Equatable {
     var meanHighWaterAboveSkn: Double = 0
     var depthRequiresVerification: Bool = false
     var depthSourceDescription: String? = nil
+    var depthSourceURL: URL? = nil
     var referenceOffsetSeconds: TimeInterval = 0
     var comparisonTideStationID: String? = nil
     var forecastEvents: [TideEvent] = []
+    /// BSH-Windstau (Prognose − astronomische Tide) am nächstgelegenen Ereignis in Metern.
+    var forecastSurgeMeters: Double? = nil
     var tidalTravelLegs: [TidalPassageLeg]? = nil
 
     func arrival(forDeparture departure: Date) -> Date {
@@ -190,7 +193,13 @@ struct WaypointTideContext: Equatable {
                   draftMeters.isFinite,
                   let events = try? await tideDataProvider.routeEvents(for: waypoint, covering: searchSpan),
                   !events.isEmpty else { return nil }
-            let highWaters = events.filter { $0.type == "HW" || $0.type.localizedCaseInsensitiveContains("Hochwasser") }.map(\.time)
+            let offsetSeconds = Double(waypoint.highWaterOffsetMinutes) * 60
+            let referenceHighWaters = events.filter {
+                $0.type == "HW" || $0.type.localizedCaseInsensitiveContains("Hochwasser")
+            }.map(\.time)
+            let shiftedHighWaters = referenceHighWaters
+                .map { $0.addingTimeInterval(offsetSeconds) }
+                .sorted()
             let heights = events.compactMap(\.heightMeters)
             let high = heights.max() ?? 0, low = heights.min() ?? 0
             let correction = WaterLevelCorrectionResolution(
@@ -199,13 +208,25 @@ struct WaypointTideContext: Equatable {
                 localStationID: waypoint.tidalReferenceStationID, sourceStationID: nil, sourceStationName: nil,
                 issuedAt: nil, detail: "BSH-HW/NW-Prognose inklusive Windstau; zusätzliche Korrektur.")
             var context = WaypointTideContext(waypointID: waypoint.id, name: waypoint.name, category: waypoint.category,
-                calculationMode: .meanHighWater, waypointHighWaters: highWaters, meanTidalRangeMeters: high - low,
+                calculationMode: .meanHighWater, waypointHighWaters: shiftedHighWaters, meanTidalRangeMeters: high - low,
                 referenceLevelMeters: high, chartDepthMeters: chartDepth, draftMeters: draftMeters,
                 correction: .constant(correction), plannedArrivalTime: plannedArrivalTime, travelOffsetHours: travelOffsetHours)
-            context.astronomicalCurve = AstronomicalTideCurve(events: events, meanHighWater: high, meanRange: high - low, offset: 0)
+            context.referenceOffsetSeconds = offsetSeconds
+            context.meanHighWaterAboveSkn = high
+            context.astronomicalCurve = AstronomicalTideCurve(
+                events: events, meanHighWater: high, meanRange: high - low, offset: offsetSeconds
+            )
             context.forecastEvents = events.sorted { $0.time < $1.time }
+            context.forecastSurgeMeters = events
+                .filter { $0.surgeMeters != nil }
+                .min { abs($0.time.timeIntervalSince(plannedArrivalTime)) < abs($1.time.timeIntervalSince(plannedArrivalTime)) }?
+                .surgeMeters
             context.depthRequiresVerification = waypoint.chartDepthMeters?.source == .catalog
-            context.depthSourceDescription = "Kartentiefe: \(String(format: "%.2f", chartDepth)) m SKN"
+            context.depthSourceDescription = Self.formatDepthDescription(
+                for: waypoint.chartDepthMeters,
+                calculationMode: .meanHighWater
+            ) ?? "Kartentiefe: \(String(format: "%.2f", chartDepth)) m SKN"
+            context.depthSourceURL = waypoint.chartDepthMeters?.sourceURL.flatMap(URL.init(string:))
             return context
         }
         let stationReference = try? await tideDataProvider.stationReference(
@@ -310,22 +331,33 @@ struct WaypointTideContext: Equatable {
             )
         }
         let depthSource = waypoint.calculationMode == .lottiefe ? waypoint.lottiefeMeters : waypoint.chartDepthMeters
-        // Lotungen Dritter und mitgelieferte Kartentiefen müssen vom Skipper geprüft
-        // werden, auch wenn der Vermessungsmonat dokumentiert ist.
+        // Katalogtiefen und amtliche Peilpläne bleiben vor der Fahrt durch den Skipper zu prüfen.
         context.depthRequiresVerification = depthSource?.source == .catalog
-        if let depthSource {
-            let label = waypoint.calculationMode == .lottiefe ? "Tiefe bei MHW" : "Kartentiefe über SKN"
-            var parts = ["\(label): \(String(format: "%.2f", depthSource.value)) m"]
-            if let sourceNotes = depthSource.sourceNotes, !sourceNotes.isEmpty { parts.append(sourceNotes) }
-            if let surveyedAt = depthSource.surveyedAt {
-                let components = AppDateFormatters.berlinCalendar.dateComponents([.month, .year], from: surveyedAt)
-                if let month = components.month, let year = components.year {
-                    parts.append(String(format: "Stand %02d/%04d", month, year))
-                }
-            }
-            context.depthSourceDescription = parts.joined(separator: " · ")
-        }
+        context.depthSourceDescription = Self.formatDepthDescription(
+            for: depthSource,
+            calculationMode: waypoint.calculationMode
+        )
+        context.depthSourceURL = depthSource?.sourceURL.flatMap(URL.init(string:))
         return context
+    }
+
+    private static func formatDepthDescription(
+        for depthSource: SourcedValue<Double>?,
+        calculationMode: WaypointCalculationMode
+    ) -> String? {
+        guard let depthSource else { return nil }
+        let label = calculationMode == .lottiefe ? "Tiefe bei MHW" : "Kartentiefe (SKN/LAT)"
+        let valueStr = String(format: "%+.2f", depthSource.value).replacingOccurrences(of: ".", with: ",")
+        var parts = ["\(label): \(valueStr) m"]
+        if let sourceNotes = depthSource.sourceNotes, !sourceNotes.isEmpty {
+            parts.append(sourceNotes)
+        } else if let surveyedAt = depthSource.surveyedAt {
+            let components = AppDateFormatters.berlinCalendar.dateComponents([.month, .year], from: surveyedAt)
+            if let month = components.month, let year = components.year {
+                parts.append(String(format: "Stand %02d/%04d", month, year))
+            }
+        }
+        return parts.joined(separator: " · ")
     }
 
     // MARK: - Hilfsfunktionen zur Ermittlung der Eingaben

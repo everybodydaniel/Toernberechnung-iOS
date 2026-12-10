@@ -232,6 +232,13 @@ extension ContentView {
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                             selectedMapWarning = warning
                         }
+                    },
+                    alternativeRoutes: viewModel.routeAlternatives,
+                    selectedAlternativeID: viewModel.selectedAlternativeID,
+                    onSelectAlternative: { alternativeID in
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                            viewModel.selectRouteAlternative(id: alternativeID)
+                        }
                     }
                 )
                 .ignoresSafeArea()
@@ -472,9 +479,7 @@ extension ContentView {
                     onAction: handleNautiAction,
                     onPayloadAction: openNautiPayload,
                     accessState: aiAccess.state,
-                    onRetryAvailability: {
-                        Task { await aiAccess.refresh() }
-                    }
+                    refreshAvailability: { await aiAccess.refresh() }
                 )
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("NautiInlinePanel")
@@ -556,7 +561,12 @@ extension ContentView {
                             mapDashboardMetric("Reisezeit", value: viewModel.totalTravelTimeText, icon: "hourglass")
                             mapDashboardMetric("Ankunft", value: viewModel.arrivalTimeText, icon: "flag.checkered")
                             mapDashboardMetric("Distanz", value: viewModel.totalDistanceText, icon: "ruler")
-                            mapDashboardMetric("WuK", value: viewModel.worstWuKText, icon: "water.waves")
+                            mapDashboardMetric(
+                                "WuK",
+                                value: viewModel.worstWuKText,
+                                icon: "water.waves",
+                                highlightTint: wukAlertTint
+                            )
                             mapDashboardWindMetric
                             mapDashboardMetric("Speed", value: String(format: "%.1f kn", viewModel.speedKnots), icon: "speedometer")
                         }
@@ -966,6 +976,12 @@ extension ContentView {
                     .frame(maxWidth: 160)
                     .accessibilityLabel("Wetterprüfung")
                     .accessibilityValue("\(weatherProgress.completed) von \(weatherProgress.total) Seegebieten")
+                } else if !viewModel.isCalculating, let detail = viewModel.statusDetailText, status != .go {
+                    Text(detail)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(status == .noGo ? Color.red : Color.orange)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -1009,46 +1025,88 @@ extension ContentView {
         .appMapDashboardInset(cornerRadius: 20)
     }
 
-    private func mapDashboardMetric(_ title: String, value: String, icon: String) -> some View {
+    private var wukAlertTint: Color? {
+        switch viewModel.calculationResult?.tidalStatus {
+        case .warning: return Color.orange
+        case .noGo: return Color.red
+        default: return nil
+        }
+    }
+
+    private var windAlertTint: Color? {
+        switch viewModel.weatherStatus {
+        case .warning: return Color.orange
+        case .noGo: return Color.red
+        default: return nil
+        }
+    }
+
+    private func mapDashboardMetric(
+        _ title: String,
+        value: String,
+        icon: String,
+        highlightTint: Color? = nil
+    ) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Image(systemName: icon)
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.appPrimary)
+                .foregroundStyle(highlightTint ?? Color.appPrimary)
                 .frame(width: 25, height: 25)
                 .appGlassIconBackground()
             Text(title.uppercased())
                 .font(.system(size: 8, weight: .heavy))
-                .foregroundStyle(mapGlassSecondary)
+                .foregroundStyle(highlightTint ?? mapGlassSecondary)
                 .lineLimit(1)
             Text(value)
                 .font(.system(size: 15, weight: .heavy))
-                .foregroundStyle(mapGlassPrimary)
+                .foregroundStyle(highlightTint ?? mapGlassPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.55)
         }
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
         .appMapDashboardInset(cornerRadius: 20)
+        .overlay {
+            if let highlightTint {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(highlightTint.opacity(0.65), lineWidth: 1.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(highlightTint.opacity(0.08))
+                    )
+            }
+        }
     }
 
     private var mapDashboardWindMetric: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Image(systemName: "wind")
+        let tint = windAlertTint
+        return VStack(alignment: .leading, spacing: 5) {
+            Image(systemName: tint == nil ? "wind" : "exclamationmark.triangle.fill")
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.appPrimary)
+                .foregroundStyle(tint ?? Color.appPrimary)
                 .frame(width: 25, height: 25)
                 .appGlassIconBackground()
             Text("WIND")
                 .font(.system(size: 8, weight: .heavy))
-                .foregroundStyle(mapGlassSecondary)
+                .foregroundStyle(tint ?? mapGlassSecondary)
             Text(viewModel.routeWindSummaryText ?? (viewModel.weatherStatus == .incomplete ? "Wird geladen…" : "–"))
                 .font(.system(size: 12, weight: .heavy))
-                .foregroundStyle(mapGlassPrimary)
+                .foregroundStyle(tint ?? mapGlassPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
         .appMapDashboardInset(cornerRadius: 20)
+        .overlay {
+            if let tint {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(tint.opacity(0.65), lineWidth: 1.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(tint.opacity(0.08))
+                    )
+            }
+        }
     }
 
     @ViewBuilder
@@ -1265,7 +1323,7 @@ extension ContentView {
                     .accessibilityLabel("Passagefenster aktualisieren")
                 }
 
-                if let window = viewModel.passageWindow ?? viewModel.passageWindows.first {
+                if let window = viewModel.passageWindow {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .center) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -1301,6 +1359,15 @@ extension ContentView {
                             Text("\(AppDateFormatters.hourMinute.string(from: window.recommendedDeparture)) Uhr")
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(Color.appPrimary)
+                            Spacer()
+                            if let phase = viewModel.tidalPhaseLabel {
+                                Text(phase)
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(Color.appPrimary)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.appPrimary.opacity(0.1), in: Capsule())
+                            }
                         }
 
                         Divider()
@@ -1339,6 +1406,13 @@ extension ContentView {
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        if let depthURL = window.bottleneckDepthURL {
+                            Link(destination: depthURL) {
+                                Label("Amtlichen WSV-Peilplan (PDF) prüfen", systemImage: "arrow.up.right.square")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Color.appPrimary)
+                            }
+                        }
                     }
                     .padding(14)
                     .background(Color.fieldBackground, in: RoundedRectangle(cornerRadius: 14))
@@ -1346,22 +1420,6 @@ extension ContentView {
                         RoundedRectangle(cornerRadius: 14)
                             .stroke(Color.appPrimary.opacity(0.35), lineWidth: 1.5)
                     )
-
-                    if viewModel.passageWindows.count > 1 {
-                        ForEach(Array(viewModel.passageWindows.enumerated()), id: \.offset) { _, alternative in
-                            Button {
-                                viewModel.selectDepartureWindow(alternative)
-                            } label: {
-                                HStack {
-                                    Text(alternative.displayString)
-                                    Spacer()
-                                    if alternative == viewModel.passageWindow {
-                                        Image(systemName: "checkmark.circle.fill")
-                                    }
-                                }
-                            }
-                        }
-                    }
 
                 } else if viewModel.isSearchingWindow {
                     HStack(spacing: 8) {
@@ -1707,6 +1765,24 @@ extension ContentView {
             status: "ok"
         )
 
+        let governingWP = result?.waypointResults.min {
+            ($0.clearanceUnderKeelWuKMeters ?? .infinity) < ($1.clearanceUnderKeelWuKMeters ?? .infinity)
+        }
+        let savedWT = governingWP?.availableWaterDepthWTMeters
+            ?? result?.waypointResults.compactMap(\.availableWaterDepthWTMeters).min() ?? 0
+        let savedCorrection = viewModel.bshWaterLevelCorrection
+            ?? governingWP?.forecastSurgeMeters
+            ?? result?.waypointResults.compactMap(\.forecastSurgeMeters).first
+            ?? nearestWaterLevelDeviation(for: governingWP?.waypoint.tidalReferenceStationID ?? viewModel.selectedDestinationHarbour?.tideStationID, at: governingWP?.arrivalTime ?? viewModel.departure)
+            ?? governingWP?.bshWaterLevelCorrectionMeters
+        let savedWeatherSummary = resolvedWeatherSummary()
+        let phaseLabel = viewModel.tidalPhaseLabel
+            ?? (viewModel.routePlan?.tidalStateLabel == "BSH-Gezeiten am Reisetag" ? "" : (viewModel.routePlan?.tidalStateLabel ?? ""))
+        let savedTideSummary = resolvedTideSummary(result: result)
+        let snapshotJSON = result.map {
+            LogbookWaypointSnapshot.encode(LogbookWaypointSnapshot.build(from: $0))
+        } ?? ""
+
         let record = CalculationRecord(
             routeTitle: viewModel.routeTitle,
             startName: displayStartHarbourName,
@@ -1716,11 +1792,15 @@ extension ContentView {
             distanceNM: result?.totalDistanceNm ?? 0,
             status: viewModel.statusText,
             fmw: result?.waypointResults.compactMap(\.missingWaterFmWMeters).max() ?? 0,
-            wt: result?.waypointResults.compactMap(\.availableWaterDepthWTMeters).min() ?? 0,
+            wt: savedWT,
             wuk: result?.worstClearanceUnderKeel ?? 0,
-            weatherSummary: weatherSnapshots.first(where: { $0.regionID == viewModel.destinationHarbourID })?.currentSummary ?? weatherReport?.current.condition ?? "",
-            tideSummary: tideReading?.summary ?? "",
-            crewSummary: crewSummaryText()
+            weatherSummary: savedWeatherSummary,
+            tideSummary: savedTideSummary,
+            crewSummary: crewSummaryText(),
+            boatDraftMeters: viewModel.boatSettings.draftMeters,
+            waterLevelCorrectionMeters: savedCorrection,
+            tidalPhaseLabel: phaseLabel,
+            waypointSnapshotJSON: snapshotJSON
         )
         modelContext.insert(record)
         try? modelContext.save()
@@ -1812,19 +1892,160 @@ extension ContentView {
     @MainActor
     func startActiveVoyage() {
         guard let plan = viewModel.routePlan else { return }
+        let phaseLabel = viewModel.tidalPhaseLabel
+            ?? (plan.tidalStateLabel == "BSH-Gezeiten am Reisetag" ? "" : plan.tidalStateLabel)
+        let waterLevelCorrection = viewModel.bshWaterLevelCorrection
+            ?? viewModel.calculationResult?.waypointResults.compactMap(\.forecastSurgeMeters).first
+            ?? nearestWaterLevelDeviation(for: viewModel.selectedDestinationHarbour?.tideStationID, at: viewModel.departure)
+            ?? viewModel.calculationResult?.waypointResults.first?.bshWaterLevelCorrectionMeters
         voyageManager.startVoyage(
             route: plan,
             userWaypointIDs: viewModel.userWaypointIDs,
-            plannedSpeedKnots: viewModel.speedKnots
+            plannedSpeedKnots: viewModel.speedKnots,
+            calculationResult: viewModel.calculationResult,
+            boatDraftMeters: viewModel.boatSettings.draftMeters,
+            waterLevelCorrectionMeters: waterLevelCorrection,
+            tidalPhaseLabel: phaseLabel
         )
+    }
+
+    private func nearestWaterLevelDeviation(for stationID: String?, at date: Date) -> Double? {
+        guard let stationID, !stationID.isEmpty else { return nil }
+        let comparisonID = viewModel.confirmedComparisonGaugeIDs[stationID]
+            ?? BSHTideStationCatalog.requiredComparisonStation(for: stationID)?.id
+        let forecast = waterLevelForecasts[stationID]
+            ?? comparisonID.flatMap { waterLevelForecasts[$0] }
+        guard let event = forecast?.events
+            .filter({ $0.forecastCmAbovePnp != nil && $0.tidalPredictionCmAbovePnp != nil })
+            .min(by: { abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date)) }),
+            let fc = event.forecastCmAbovePnp,
+            let pred = event.tidalPredictionCmAbovePnp else {
+            return nil
+        }
+        return (fc - pred) / 100.0
+    }
+
+    private func resolvedWeatherSummary() -> String {
+        var parts: [String] = []
+        let routeWind = viewModel.routeWindSummaryText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !routeWind.isEmpty {
+            parts.append(routeWind)
+        }
+        if let current = weatherReport?.current {
+            let temp = "\(Int(current.temperatureC.rounded()))°C"
+            if !parts.joined(separator: " ").contains(temp) {
+                parts.append(temp)
+            }
+            let cond = current.condition.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cond.isEmpty {
+                parts.append(cond)
+            }
+            return parts.joined(separator: " · ")
+        }
+        let snapshotSummary = weatherSnapshots.first(where: { $0.regionID == viewModel.destinationHarbourID })?.currentSummary
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if routeWind.isEmpty {
+            return snapshotSummary
+        }
+        // Snapshot enthält ggf. schon Hafenwind ("20 kn · Böen 29 kn") — bei vorhandenem Routenwind nur Temperatur/Zustand ergänzen.
+        let nonWindParts = snapshotSummary
+            .components(separatedBy: "·")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && !$0.localizedCaseInsensitiveContains("kn") && !$0.localizedCaseInsensitiveContains("böen") }
+        parts.append(contentsOf: nonWindParts)
+        return parts.joined(separator: " · ")
+    }
+
+    private func resolvedTideSummary(result: RouteCalculationResult?) -> String {
+        let localStationID = viewModel.selectedDestinationHarbour?.tideStationID ?? tideReading?.stationID
+        let localReading = localStationID.flatMap { islandTides[$0] } ?? tideReading
+        let comparisonStation = localStationID.flatMap {
+            BSHTideStationCatalog.station(id: viewModel.confirmedComparisonGaugeIDs[$0] ?? "")
+                ?? BSHTideStationCatalog.requiredComparisonStation(for: $0)
+                ?? BSHTideStationCatalog.nearestComparisonStation(for: $0)
+        }
+        let forecast = localStationID.flatMap { waterLevelForecasts[$0] }
+            ?? comparisonStation.flatMap { waterLevelForecasts[$0.id] }
+        let comparisonReading = comparisonStation.flatMap { islandTides[$0.id] }
+
+        if let reading = localReading, !reading.events.isEmpty {
+            var usedComparisonHeight = false
+            let parts = reading.events.prefix(4).map { event -> String in
+                let timeStr = AppDateFormatters.hourMinute.string(from: event.time)
+                if let height = event.heightMeters {
+                    return "\(event.type) \(timeStr) \(String(format: "%.2f m SKN", height))"
+                }
+                if let match = nearestWaterLevelEvent(in: forecast, type: event.type, around: event.time),
+                   let height = match.forecastMetersAboveSkn ?? match.tidalPredictionMetersAboveSkn {
+                    usedComparisonHeight = true
+                    return "\(event.type) \(timeStr) \(String(format: "%.2f m SKN", height))"
+                }
+                if let match = nearestAstronomicalEvent(in: comparisonReading, type: event.type, around: event.time),
+                   let height = match.heightMeters {
+                    usedComparisonHeight = true
+                    return "\(event.type) \(timeStr) \(String(format: "%.2f m SKN", height))"
+                }
+                return "\(event.type) \(timeStr)"
+            }
+            let joined = parts.joined(separator: " | ")
+            if usedComparisonHeight, let refName = comparisonStation?.name ?? forecast?.stationName {
+                return "\(joined) (Höhen Ref. \(refName))"
+            }
+            return joined
+        }
+
+        if let forecast, !forecast.events.isEmpty {
+            let cutoff = viewModel.departure.addingTimeInterval(-6 * 3_600)
+            let upcoming = Array(forecast.events.filter { $0.time >= cutoff }.prefix(4))
+            let chosen = upcoming.isEmpty ? Array(forecast.events.prefix(4)) : upcoming
+            let parts = chosen.map { event -> String in
+                let timeStr = AppDateFormatters.hourMinute.string(from: event.time)
+                if let height = event.forecastMetersAboveSkn ?? event.tidalPredictionMetersAboveSkn {
+                    return "\(event.type) \(timeStr) \(String(format: "%.2f m SKN", height))"
+                }
+                return "\(event.type) \(timeStr)"
+            }
+            if !parts.isEmpty {
+                let joined = parts.joined(separator: " | ")
+                if let comp = comparisonStation, comp.id == forecast.stationID {
+                    return "\(joined) (Ref. \(comp.name))"
+                }
+                return joined
+            }
+        }
+
+        let governingWP = result?.waypointResults.min {
+            ($0.clearanceUnderKeelWuKMeters ?? .infinity) < ($1.clearanceUnderKeelWuKMeters ?? .infinity)
+        } ?? result?.waypointResults.first
+        if let wp = governingWP, let hw = wp.relevantHighWaterTime {
+            let hwTime = AppDateFormatters.hourMinute.string(from: hw)
+            if wp.chartDepthMetersApplied != nil, let refHeight = wp.referenceLevelMeters {
+                return "HW \(wp.waypoint.tidalReferenceStation) \(hwTime) \(String(format: "%.2f m SKN", refHeight))"
+            }
+            return "HW \(wp.waypoint.tidalReferenceStation) \(hwTime) Uhr"
+        }
+        return ""
+    }
+
+    private func nearestWaterLevelEvent(in forecast: WaterLevelForecast?, type: String, around date: Date) -> WaterLevelEvent? {
+        guard let events = forecast?.events else { return nil }
+        return events
+            .filter { $0.type == type && abs($0.time.timeIntervalSince(date)) <= 2.5 * 3_600 }
+            .min { abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date)) }
+    }
+
+    private func nearestAstronomicalEvent(in reading: TideReading?, type: String, around date: Date) -> TideEvent? {
+        guard let events = reading?.events else { return nil }
+        return events
+            .filter { $0.type == type && $0.heightMeters != nil && abs($0.time.timeIntervalSince(date)) <= 2.5 * 3_600 }
+            .min { abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date)) }
     }
 
     /// Beendet die Aufzeichnung und speichert den tatsächlichen Törn als weiteren Logbucheintrag.
     @MainActor
     func finishActiveVoyage() {
-        let weather = weatherSnapshots.first(where: { $0.regionID == viewModel.destinationHarbourID })?.currentSummary
-            ?? weatherReport?.current.condition ?? ""
-        let tide = tideReading?.summary ?? ""
+        let weather = resolvedWeatherSummary()
+        let tide = resolvedTideSummary(result: viewModel.calculationResult)
         let crew = crewSummaryText()
         _ = voyageManager.stopVoyageAndSaveLogbook(
             modelContext: modelContext,

@@ -104,14 +104,17 @@ final class NauticalRouteService {
     }
 
     func calculateRoute(from start: CLLocationCoordinate2D, to end: CLLocationCoordinate2D) -> [CLLocationCoordinate2D] {
+        if let fairway = NauticalFairwayGraph.shared.route(from: start, to: end),
+           fairway.coordinates.count >= 2 {
+            return fairway.clCoordinates
+        }
         guard SeaMask.shared.isReady else {
             return [start, end]
         }
         guard let raw = pathfinder.findPath(from: start, to: end) else {
             return [start, end]
         }
-        let smoothed = PathSmoother.smooth(raw)
-        return smoothed
+        return PathSmoother.smooth(raw)
     }
 
     func calculateMultiStopRoute(stops: [CLLocationCoordinate2D]) -> RouteResult {
@@ -125,9 +128,20 @@ final class NauticalRouteService {
             let start = stops[i]
             let end = stops[i + 1]
 
+            if let fairway = NauticalFairwayGraph.shared.route(from: start, to: end),
+               fairway.coordinates.count >= 2 {
+                let legCoords = fairway.clCoordinates
+                if allCoords.isEmpty {
+                    allCoords.append(contentsOf: legCoords)
+                } else {
+                    allCoords.append(contentsOf: legCoords.dropFirst())
+                }
+                continue
+            }
+
             let startBridges = bridgeForPoint(start)
             let endBridges = bridgeForPoint(end).reversed()
-            
+
             var viaPoints: [CLLocationCoordinate2D] = [start]
             viaPoints.append(contentsOf: startBridges)
             for p in endBridges {

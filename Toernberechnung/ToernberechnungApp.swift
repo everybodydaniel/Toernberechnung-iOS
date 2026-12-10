@@ -45,6 +45,146 @@ extension EnvironmentValues {
     }
 }
 
+/// Persistierbarer Schnappschuss eines einzelnen Wegpunkts und seiner ankommenden Etappe
+/// für das 1-seitige PDF-Logbuch und die Verlaufsansicht.
+struct LogbookWaypointSnapshot: Codable, Equatable, Sendable {
+    let order: Int
+    let name: String
+    let arrivalAt: Date
+    let highWaterAt: Date?
+    let clearanceUnderKeelMeters: Double?
+    let availableWaterDepthMeters: Double?
+    let missingWaterMeters: Double?
+    let legDistanceNm: Double?
+    let courseDegrees: Double?
+    let speedThroughWaterKnots: Double?
+    let speedOverGroundKnots: Double?
+    let legDurationSeconds: Double?
+    let cumulativeDistanceNm: Double?
+    let cumulativeDurationSeconds: Double?
+    let tidalReferenceStation: String?
+
+    static func encode(_ snapshots: [LogbookWaypointSnapshot]) -> String {
+        guard !snapshots.isEmpty,
+              let data = try? JSONEncoder().encode(snapshots),
+              let json = String(data: data, encoding: .utf8) else { return "" }
+        return json
+    }
+
+    static func decode(_ json: String) -> [LogbookWaypointSnapshot] {
+        guard !json.isEmpty,
+              let data = json.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([LogbookWaypointSnapshot].self, from: data) else { return [] }
+        return decoded
+    }
+
+    /// Baut den nachvollziehbaren Wegpunktverlauf (Start, Wattenhochs/Zwischenstopps, Ziel)
+    /// aus einem `RouteCalculationResult`. Nicht-Engstellen-Hilfspunkte werden dabei auf die
+    /// nachfolgende Etappe aufsummiert, sodass Distanz- und Fahrzeitsummen exakt erhalten bleiben.
+    static func build(from result: RouteCalculationResult) -> [LogbookWaypointSnapshot] {
+        let wpResults = result.waypointResults
+        guard !wpResults.isEmpty else { return [] }
+
+        let lastIndex = wpResults.count - 1
+        var keptIndices: [Int] = []
+        for (idx, wpRes) in wpResults.enumerated() {
+            let wp = wpRes.waypoint
+            let isEndpoint = idx == 0 || idx == lastIndex
+            let isSelectedStop = wp.category == "Hafen"
+            let isBottleneck = wp.category == "Wattenhoch"
+                || (wp.category != "Fahrwasser" && (wp.chartDepthMeters?.value ?? 10) < 2.5)
+            if isEndpoint || isSelectedStop || isBottleneck {
+                keptIndices.append(idx)
+            }
+        }
+        if keptIndices.isEmpty { keptIndices = Array(wpResults.indices) }
+
+        var snapshots: [LogbookWaypointSnapshot] = []
+        var prevKeptIdx: Int?
+
+        for (position, idx) in keptIndices.enumerated() {
+            let wpRes = wpResults[idx]
+            let readableName = SurveyedDepthCatalog.displayName(for: wpRes.waypoint.name)
+
+            if let prevIdx = prevKeptIdx {
+                let sliceLegs = prevIdx < result.legResults.count
+                    ? Array(result.legResults[prevIdx ..< min(idx, result.legResults.count)])
+                    : []
+                let segDist = sliceLegs.reduce(0.0) { $0 + $1.leg.distanceNm }
+                let segHours = sliceLegs.reduce(0.0) { $0 + $1.travelTimeHours }
+                let segSeconds = segHours * 3_600
+                let avgSOG = segHours > 0 ? segDist / segHours : sliceLegs.last?.speedOverGroundKnots
+                let avgFdW: Double? = sliceLegs.isEmpty
+                    ? nil
+                    : sliceLegs.reduce(0.0) { $0 + $1.leg.speedThroughWaterKnots } / Double(sliceLegs.count)
+                let course = Self.resolvedCourse(
+                    from: wpResults[prevIdx].waypoint,
+                    to: wpRes.waypoint,
+                    legs: sliceLegs
+                )
+                let cumDist = sliceLegs.last?.cumulativeDistanceNm
+                let cumSec = sliceLegs.last.map { $0.cumulativeTravelTimeHours * 3_600 }
+
+                snapshots.append(LogbookWaypointSnapshot(
+                    order: position + 1,
+                    name: readableName,
+                    arrivalAt: wpRes.arrivalTime,
+                    highWaterAt: wpRes.relevantHighWaterTime,
+                    clearanceUnderKeelMeters: wpRes.clearanceUnderKeelWuKMeters,
+                    availableWaterDepthMeters: wpRes.availableWaterDepthWTMeters,
+                    missingWaterMeters: wpRes.missingWaterFmWMeters,
+                    legDistanceNm: segDist,
+                    courseDegrees: course,
+                    speedThroughWaterKnots: avgFdW,
+                    speedOverGroundKnots: avgSOG,
+                    legDurationSeconds: segSeconds,
+                    cumulativeDistanceNm: cumDist,
+                    cumulativeDurationSeconds: cumSec,
+                    tidalReferenceStation: wpRes.waypoint.tidalReferenceStation
+                ))
+            } else {
+                snapshots.append(LogbookWaypointSnapshot(
+                    order: 1,
+                    name: readableName,
+                    arrivalAt: wpRes.arrivalTime,
+                    highWaterAt: wpRes.relevantHighWaterTime,
+                    clearanceUnderKeelMeters: wpRes.clearanceUnderKeelWuKMeters,
+                    availableWaterDepthMeters: wpRes.availableWaterDepthWTMeters,
+                    missingWaterMeters: wpRes.missingWaterFmWMeters,
+                    legDistanceNm: nil,
+                    courseDegrees: nil,
+                    speedThroughWaterKnots: nil,
+                    speedOverGroundKnots: nil,
+                    legDurationSeconds: nil,
+                    cumulativeDistanceNm: 0,
+                    cumulativeDurationSeconds: 0,
+                    tidalReferenceStation: wpRes.waypoint.tidalReferenceStation
+                ))
+            }
+            prevKeptIdx = idx
+        }
+        return snapshots
+    }
+
+    private static func resolvedCourse(
+        from start: RouteWaypoint,
+        to end: RouteWaypoint,
+        legs: [LegCalculationResult]
+    ) -> Double? {
+        if legs.count == 1, let explicit = legs[0].leg.courseDegrees, explicit.isFinite {
+            return explicit
+        }
+        guard let lat1 = start.latitude, let lon1 = start.longitude,
+              let lat2 = end.latitude, let lon2 = end.longitude else {
+            return legs.first?.leg.courseDegrees
+        }
+        return NauticalFairwayGraph.bearingDegrees(
+            from: RouteCoordinate(latitude: lat1, longitude: lon1),
+            to: RouteCoordinate(latitude: lat2, longitude: lon2)
+        )
+    }
+}
+
 @Model
 final class CalculationRecord {
     var routeTitle: String
@@ -62,6 +202,17 @@ final class CalculationRecord {
     var crewSummary: String = ""
     var notes: String = ""
     var createdAt: Date
+
+    // MARK: - Zusätzliche Berechnungsparameter & Wegpunktverlauf (Excel-/PDF-Nachvollziehbarkeit)
+
+    /// Tiefgang des Bootes in Metern zum Zeitpunkt der Berechnung bzw. Fahrt.
+    var boatDraftMeters: Double = 0
+    /// BSH-Wasserstandsvorhersage / Korrektur in Metern (`+/- m`).
+    var waterLevelCorrectionMeters: Double? = nil
+    /// Gezeitenphase am Törntag (z. B. "Springtide (Sp)", "Mitteltide (Mt)", "Nipptide (Np)").
+    var tidalPhaseLabel: String = ""
+    /// JSON-kodierter Wegpunktverlauf (`[LogbookWaypointSnapshot]`) mit WuK, Distanz, Kurs, SOG und Zeiten.
+    var waypointSnapshotJSON: String = ""
 
     // MARK: - Törndaten
     //
@@ -104,7 +255,11 @@ final class CalculationRecord {
         averageSOGKnots: Double = 0,
         maxSOGKnots: Double = 0,
         voyageDurationSeconds: Double = 0,
-        breadcrumbJSON: String = ""
+        breadcrumbJSON: String = "",
+        boatDraftMeters: Double = 0,
+        waterLevelCorrectionMeters: Double? = nil,
+        tidalPhaseLabel: String = "",
+        waypointSnapshotJSON: String = ""
     ) {
         self.routeTitle = routeTitle
         self.startName = startName
@@ -127,6 +282,10 @@ final class CalculationRecord {
         self.maxSOGKnots = maxSOGKnots
         self.voyageDurationSeconds = voyageDurationSeconds
         self.breadcrumbJSON = breadcrumbJSON
+        self.boatDraftMeters = boatDraftMeters
+        self.waterLevelCorrectionMeters = waterLevelCorrectionMeters
+        self.tidalPhaseLabel = tidalPhaseLabel
+        self.waypointSnapshotJSON = waypointSnapshotJSON
     }
 }
 
@@ -363,6 +522,7 @@ struct ToernberechnungApp: App {
 private enum OnboardingPage: Int, CaseIterable, Identifiable {
     case route
     case weather
+    case nauti
     case warnings
     case crew
 
@@ -372,6 +532,7 @@ private enum OnboardingPage: Int, CaseIterable, Identifiable {
         switch self {
         case .route: return "TÖRN UND NAVIGATION"
         case .weather: return "WETTER AUF DER ROUTE"
+        case .nauti: return "NAUTI KI"
         case .warnings: return "SEEFAHRER-MELDUNGEN"
         case .crew: return "GEMEINSAM AN BORD"
         }
@@ -381,6 +542,7 @@ private enum OnboardingPage: Int, CaseIterable, Identifiable {
         switch self {
         case .route: return "Sicher planen.\nKlar navigieren."
         case .weather: return "Wind und Wetter vorausdenken."
+        case .nauti: return "Frag Nauti.\nPlane klarer."
         case .warnings: return "Meldungen lesen.\nInformiert ablegen."
         case .crew: return "Crew und Termine\nim Blick behalten."
         }
@@ -396,6 +558,8 @@ private enum OnboardingPage: Int, CaseIterable, Identifiable {
             return "Plane Törns durchs Wattenmeer, prüfe Passagefenster und zeichne deine Fahrt per GPS auf."
         case .weather:
             return "Behalte Wind, Böen und Vorhersagen für dein Revier und deine Route kompakt im Blick."
+        case .nauti:
+            return "Frag Nauti im Chat nach Wetter, Gezeiten und deinem Törn. Die Antwort zeigt passende Informationen für dein Revier."
         case .warnings:
             return "Informiere dich über Sperrungen, Gefahren und veränderte Seezeichen in der Nordsee. Lies die Meldungen und öffne verortete Hinweise direkt auf der Karte."
         case .crew:
@@ -407,6 +571,7 @@ private enum OnboardingPage: Int, CaseIterable, Identifiable {
         switch self {
         case .route: return Color(hex: 0x0EA5E9)
         case .weather: return Color(hex: 0xF59E0B)
+        case .nauti: return Color(hex: 0x0077B6)
         case .warnings: return Color(hex: 0xEA580C)
         case .crew: return Color(hex: 0x0D9488)
         }
@@ -646,6 +811,7 @@ private struct OnboardingIllustration: View {
             switch page {
             case .route: routeIllustration
             case .weather: weatherIllustration
+            case .nauti: NautiOnboardingIllustration(isActive: isActive, reduceMotion: reduceMotion)
             case .warnings: warningsIllustration
             case .crew: crewIllustration
             }
@@ -1012,5 +1178,150 @@ private struct OnboardingIllustration: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
         .background(Color.fieldBackground.opacity(0.82), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
+
+private struct NautiOnboardingIllustration: View {
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    let isActive: Bool
+    let reduceMotion: Bool
+    @State private var revealStep = 0
+
+    private let question = "Wie ist das Wetter auf Juist?"
+    private let answer = "Hier ist das Wetter auf Juist."
+    private var showImmediately: Bool { reduceMotion || voiceOverEnabled }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 10) {
+                NautiSymbolAvatar()
+                    .frame(width: 35, height: 35)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Nauti")
+                        .font(.system(size: 17, weight: .heavy))
+                    Text("Dein Begleiter an Bord")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "sparkles")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0x0077B6))
+                    .accessibilityHidden(true)
+            }
+
+            HStack {
+                Spacer(minLength: 24)
+                Text(question)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(Color.appPrimary, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .accessibilityIdentifier("onboardingNautiQuestion")
+                    .accessibilityHidden(revealStep < 1 && !showImmediately)
+            }
+            .opacity(revealStep >= 1 || showImmediately ? 1 : 0)
+            .offset(y: revealStep >= 1 || showImmediately ? 0 : 10)
+
+            ZStack(alignment: .topLeading) {
+                if revealStep == 2 && !showImmediately {
+                    typingPreview
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+                if revealStep >= 3 || showImmediately {
+                    answerPreview
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 126, alignment: .top)
+
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .task(id: isActive) {
+            revealStep = showImmediately ? 3 : 0
+            guard isActive && !showImmediately else { return }
+
+            for (step, delay) in [(1, 350), (2, 650), (3, 850)] {
+                do {
+                    try await Task.sleep(for: .milliseconds(delay))
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
+                    revealStep = step
+                }
+            }
+        }
+        .onChange(of: reduceMotion) { _, enabled in
+            if enabled { revealStep = 3 }
+        }
+        .onChange(of: voiceOverEnabled) { _, enabled in
+            if enabled { revealStep = 3 }
+        }
+    }
+
+    private var typingPreview: some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(.cyan)
+                .frame(width: 21, height: 21)
+            TimelineView(.animation(minimumInterval: 0.3, paused: !isActive || showImmediately)) { timeline in
+                let activeDot = Int(timeline.date.timeIntervalSinceReferenceDate * 3) % 3
+                HStack(spacing: 5) {
+                    ForEach(0..<3) { index in
+                        Circle()
+                            .fill(index == activeDot ? Color(hex: 0x0077B6) : Color.secondary.opacity(0.35))
+                            .frame(width: 6, height: 6)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 11)
+                .background(Color(hex: 0x0077B6).opacity(0.08), in: Capsule())
+            }
+            .fixedSize()
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var answerPreview: some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(.cyan)
+                .frame(width: 21, height: 21)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("NAUTI")
+                    .font(.system(size: 9, weight: .heavy))
+                    .foregroundStyle(.secondary)
+                Text(answer)
+                    .font(.system(size: 12, weight: .medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("onboardingNautiAnswer")
+
+                HStack(spacing: 8) {
+                    Image(systemName: "cloud.sun.fill")
+                        .symbolRenderingMode(.multicolor)
+                        .font(.system(size: 24, weight: .semibold))
+                        .frame(width: 31)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Juist")
+                            .font(.system(size: 13, weight: .heavy))
+                        Text("17 °C  ·  Wind 11 kn")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(9)
+                .background(Color(hex: 0x0077B6).opacity(0.09), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+        }
     }
 }

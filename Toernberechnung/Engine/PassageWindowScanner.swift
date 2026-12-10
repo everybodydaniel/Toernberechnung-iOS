@@ -19,6 +19,7 @@ struct PassageWindowScanner {
         /// Ankunft am begrenzenden Wegpunkt bei `recommendedDeparture`.
         let bottleneckArrival: Date?
         let bottleneckDepthDetail: String?
+        let bottleneckDepthURL: URL?
 
         init(
             start: Date,
@@ -30,7 +31,8 @@ struct PassageWindowScanner {
             recommendedDeparture: Date? = nil,
             recommendedClearanceMeters: Double = 0,
             bottleneckArrival: Date? = nil,
-            bottleneckDepthDetail: String? = nil
+            bottleneckDepthDetail: String? = nil,
+            bottleneckDepthURL: URL? = nil
         ) {
             self.start = start
             self.end = end
@@ -42,6 +44,7 @@ struct PassageWindowScanner {
             self.recommendedClearanceMeters = recommendedClearanceMeters
             self.bottleneckArrival = bottleneckArrival
             self.bottleneckDepthDetail = bottleneckDepthDetail
+            self.bottleneckDepthURL = bottleneckDepthURL
         }
 
         func contains(_ date: Date) -> Bool { date >= start && date <= end }
@@ -71,6 +74,8 @@ struct PassageWindowScanner {
     /// Suchbereich nach der gewählten Abfahrt.
     var scanForwardHours: Double = 24
     var scanSelectedDay: Bool = false
+    /// Frühester zulässiger Abfahrtszeitpunkt (z. B. aktuelle Uhrzeit am heutigen Tag).
+    var notBefore: Date? = nil
 
     init(calculationService: RouteCalculationService = RouteCalculationService()) {
         self.calculationService = calculationService
@@ -114,7 +119,8 @@ struct PassageWindowScanner {
                 searchBackwardHours: scanBackwardHours,
                 searchForwardHours: scanForwardHours,
                 sweepIncrementSeconds: scanIncrementSeconds,
-                dayBased: scanSelectedDay
+                dayBased: scanSelectedDay,
+                notBefore: notBefore
             )
         )
         return await solver.solve(
